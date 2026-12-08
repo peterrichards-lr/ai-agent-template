@@ -70,6 +70,8 @@ Every `uses:` in [`.github/workflows/`](./.github/workflows) is pinned to a **fu
 
 **Cooldown.** Both ecosystems in `.github/dependabot.yml` declare a `cooldown:` of `default-days: 7`, and `pip` adds `semver-major-days: 14`; Dependabot does not support the `semver-*` keys for `github-actions`, and rejects the whole file if they appear there. Supply-chain compromises are usually detected and the malicious release yanked within hours to days, so a cooldown ensures this repository is never the canary. Security updates raised from a published advisory are *not* delayed by `cooldown:` and still arrive immediately.
 
+**Grouping.** Both ecosystems group their minor and patch updates (`groups:` with `update-types: ["minor", "patch"]`), so a normal week brings one GitHub Actions pull request and one pip pull request rather than one per dependency. The `main` ruleset requires a branch to be up to date before it merges, so every separately merged pull request left the others behind, each needing an update and a fresh CI run in turn. Major updates are not grouped: each arrives as its own pull request, so a breaking release gets its own review and cannot hold up the routine bumps. Grouping changes how updates are batched, not which versions are allowed: `cooldown:` and `ignore:` still apply to every dependency in a group.
+
 ### Updating a pin by hand
 
 Resolve the SHA from the upstream repository rather than copying one from a blog post or another workflow:
