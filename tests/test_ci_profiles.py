@@ -46,11 +46,13 @@ from bootstrap_template import (  # noqa: E402
     BUILD_AND_TEST_JOB_NAME,
     CI_PROFILE_DIR_RELPATH,
     CI_WORKFLOW_RELPATH,
+    PROFILE_ACTIONS_WORKFLOW_RELPATH,
     QUALITY_GATE_JOB_NAME,
     SUPPORTED_LANGUAGES,
     clean_ci_profile_library,
     configure_ci_workflow,
 )
+import sync_ci_profile_pins  # noqa: E402
 
 # Reused rather than restated: the pinning policy has exactly one definition, in the
 # module that enforces it for .github/workflows. A second copy of these patterns here
@@ -363,6 +365,93 @@ def test_shipped_ci_workflow_is_the_python_profile():
     )
 
 
+def test_every_profile_pin_matches_the_workflows():
+    """Dependabot bumps .github/workflows only; the profiles must follow it (#208).
+
+    test_shipped_ci_workflow_is_the_python_profile caught the python profile falling
+    behind on #196; this catches all eight, and the actions only a profile uses.
+    """
+    report = sync_ci_profile_pins.sync(ROOT_DIR, write=False)
+
+    assert not report.ambiguous, (
+        "The workflows pin the same action at different commits:\n  "
+        + "\n  ".join(report.ambiguous)
+    )
+    assert not report.untracked, (
+        "These actions are used by a CI profile but pinned in no workflow, so Dependabot "
+        f"never updates them. Add a step for each to {PROFILE_ACTIONS_WORKFLOW_RELPATH.as_posix()}:\n  "
+        + "\n  ".join(report.untracked)
+    )
+    assert not report.updated, (
+        "CI profile pins are behind .github/workflows (usually after a Dependabot bump). "
+        "Run `python3 scripts/sync_ci_profile_pins.py` and commit the result:\n  "
+        + "\n  ".join(report.updated)
+    )
+
+
+OLD_PIN = 'a' * 40
+NEW_PIN = 'b' * 40
+
+
+def _pin_tree(tmp_path, workflow_lines, profile_text):
+    workflows = tmp_path / '.github' / 'workflows'
+    profiles = tmp_path / CI_PROFILE_DIR_RELPATH
+    workflows.mkdir(parents=True)
+    profiles.mkdir(parents=True)
+    (workflows / 'ci.yml').write_text('\n'.join(workflow_lines) + '\n', encoding='utf-8')
+    (profiles / 'go.yml').write_text(profile_text, encoding='utf-8')
+    return profiles / 'go.yml'
+
+
+def test_sync_copies_a_bumped_workflow_pin_into_the_profiles(tmp_path):
+    """Live and commented-out steps both follow; indentation and inputs are untouched."""
+    profile = _pin_tree(
+        tmp_path,
+        [f'      - uses: actions/checkout@{NEW_PIN} # v7.1.0'],
+        f'      - uses: actions/checkout@{OLD_PIN} # v7.0.1\n'
+        f'        with:\n          fetch-depth: 0\n'
+        f'#      - uses: actions/checkout@{OLD_PIN} # v7.0.1\n',
+    )
+
+    assert sync_ci_profile_pins.run(tmp_path, check=True) == 1
+    assert OLD_PIN in profile.read_text(encoding='utf-8'), "--check must not write"
+
+    assert sync_ci_profile_pins.run(tmp_path, check=False) == 0
+    assert profile.read_text(encoding='utf-8') == (
+        f'      - uses: actions/checkout@{NEW_PIN} # v7.1.0\n'
+        f'        with:\n          fetch-depth: 0\n'
+        f'#      - uses: actions/checkout@{NEW_PIN} # v7.1.0\n'
+    )
+    assert sync_ci_profile_pins.run(tmp_path, check=True) == 0
+
+
+def test_sync_reports_an_action_no_workflow_pins(tmp_path):
+    """A profile-only action is invisible to Dependabot; say so rather than pass."""
+    _pin_tree(
+        tmp_path,
+        [f'      - uses: actions/checkout@{NEW_PIN} # v7.1.0'],
+        f'      - uses: actions/setup-go@{OLD_PIN} # v7.0.0\n',
+    )
+
+    report = sync_ci_profile_pins.sync(tmp_path, write=False)
+    assert report.untracked == ['go.yml:1: actions/setup-go']
+    assert sync_ci_profile_pins.run(tmp_path, check=False) == 1
+
+
+def test_sync_refuses_when_the_workflows_disagree(tmp_path):
+    """Two pins for one action leave nothing to copy; guessing would pick one silently."""
+    profile = _pin_tree(
+        tmp_path,
+        [f'      - uses: actions/checkout@{OLD_PIN} # v7.0.1',
+         f'      - uses: actions/checkout@{NEW_PIN} # v7.1.0'],
+        f'      - uses: actions/checkout@{OLD_PIN} # v7.0.1\n',
+    )
+    before = profile.read_text(encoding='utf-8')
+
+    assert sync_ci_profile_pins.run(tmp_path, check=False) == 2
+    assert profile.read_text(encoding='utf-8') == before
+
+
 def test_generic_profile_fails_loudly_instead_of_reporting_a_green_build():
     """--lang generic must not report a passing build over a project with no tests."""
     generic = PROFILE_DIR / 'generic.yml'
@@ -420,6 +509,20 @@ def test_clean_template_removes_the_ci_profile_library(project_tree):
     assert (project_tree / CI_WORKFLOW_RELPATH).exists(), (
         "The installed workflow must survive; only the unused library is removed."
     )
+
+
+def test_clean_template_removes_the_profile_actions_workflow(project_tree):
+    """Left behind, it would raise Dependabot PRs for setup actions the project never runs."""
+    pins_workflow = project_tree / PROFILE_ACTIONS_WORKFLOW_RELPATH
+    shutil.copy(ROOT_DIR / PROFILE_ACTIONS_WORKFLOW_RELPATH, pins_workflow)
+
+    assert clean_ci_profile_library(project_tree, dry_run=True) == [
+        CI_PROFILE_DIR_RELPATH.as_posix(), PROFILE_ACTIONS_WORKFLOW_RELPATH.as_posix()]
+    assert pins_workflow.exists(), "--dry-run must not delete anything"
+
+    clean_ci_profile_library(project_tree)
+    assert not pins_workflow.exists()
+    assert (project_tree / CI_WORKFLOW_RELPATH).exists()
 
 
 def test_filter_ships_with_no_documentation_exclusions_active():

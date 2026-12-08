@@ -25,6 +25,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   release, and `bootstrap_template.py` refuses anything older. Adopters on Python 3.10 must
   upgrade before taking the pre-commit bump (#206).
 
+### Fixed
+
+- Dependabot action bumps no longer leave the CI profiles behind. Dependabot scans only
+  `.github/workflows/`, so its setup-python bump failed CI on the python profile (#196), the
+  other seven profiles could drift silently, and setup-go, setup-java and setup-node, used
+  only by profiles, were never updated at all. `scripts/sync_ci_profile_pins.py` now copies
+  every workflow pin into `.agents/templates/ci/` (`--check` to report only);
+  `.github/workflows/profile-actions.yml`, a manual-only workflow, pins the profile-only
+  actions so Dependabot watches them; and `test_every_profile_pin_matches_the_workflows`
+  fails on any drift, naming the command that fixes it. `--clean-template` removes the
+  profile-actions workflow with the profiles (#208).
+
 ## [2.7.0] - 2026-10-19
 
 ### Added
