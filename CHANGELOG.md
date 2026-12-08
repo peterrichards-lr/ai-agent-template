@@ -18,6 +18,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Dependabot groups minor and patch updates per ecosystem, so a normal week brings one GitHub
+  Actions pull request and one pip pull request instead of one per dependency. The ruleset
+  requires branches to be up to date before merging, so each separately merged pull request
+  left the rest behind, needing a branch update and a fresh CI run in turn. Major updates
+  still arrive individually; `cooldown`, `labels` and `ignore` are unchanged. A test requires
+  every ecosystem to declare such a group (#212).
 - The minimum Python for the template's tooling is now **3.11** (was 3.10 in CI and 3.8 in the
   bootstrapper's check). pre-commit 4.7.0 requires Python 3.11, so every workflow and every CI
   profile under `.agents/templates/ci/` failed `make setup-tooling` on Dependabot's pre-commit

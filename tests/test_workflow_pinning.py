@@ -158,6 +158,35 @@ def test_dependabot_declares_a_cooldown_for_every_ecosystem():
         ), f"Dependabot ecosystem '{ecosystem}' has a `cooldown:` with no positive day count"
 
 
+def test_dependabot_groups_minor_and_patch_updates_for_every_ecosystem():
+    """One PR per dependency turned every merge into a chain of branch updates (#212).
+
+    The ruleset requires branches to be up to date, so six separate Dependabot PRs meant
+    six update-and-rerun cycles. Each ecosystem must group its minor and patch bumps, and
+    no group may take majors, which must keep their own PR and review.
+    """
+    config = yaml.safe_load(DEPENDABOT_CONFIG.read_text(encoding='utf-8')) or {}
+    for entry in config.get('updates', []):
+        ecosystem = entry.get('package-ecosystem', '<unknown>')
+        groups = entry.get('groups') or {}
+        assert any(
+            '*' in group.get('patterns', [])
+            and set(group.get('update-types', [])) == {'minor', 'patch'}
+            for group in groups.values()
+        ), (
+            f"Dependabot ecosystem '{ecosystem}' must group minor and patch updates "
+            "(patterns: ['*'], update-types: ['minor', 'patch'])"
+        )
+        for name, group in groups.items():
+            assert re.fullmatch(r'[A-Za-z](?:[A-Za-z|_-]*[A-Za-z])?', name), (
+                f"Group '{name}': Dependabot requires a name that starts and ends with a "
+                "letter and contains only letters, pipes, underscores or hyphens"
+            )
+            assert 'major' not in group.get('update-types', ['major']), (
+                f"Group '{name}' ({ecosystem}) would take major updates; keep them individual"
+            )
+
+
 def test_github_actions_cooldown_uses_no_semver_keys():
     """Dependabot rejects `semver-*-days` for github-actions, and a rejected file stops it
     running for the whole repository (#171): the key shipped from #88 until #168 re-validated."""

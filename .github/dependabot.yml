@@ -25,6 +25,15 @@ updates:
       - "dependencies"
       - "github_actions"
       - "no-issue-needed"
+    # One PR a week for every minor and patch bump, instead of one per action. The
+    # ruleset requires branches to be up to date before merging, so each separate PR
+    # merged left the rest behind, needing an update and a fresh CI run in turn (#212).
+    # Majors stay individual: a breaking release gets its own review and cannot hold
+    # up the routine bumps.
+    groups:
+      actions-minor-patch:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
 
   # Maintain Python development dependencies
   - package-ecosystem: "pip"
@@ -40,6 +49,11 @@ updates:
       - "dependencies"
       - "python"
       - "no-issue-needed"
+    # See the github-actions entry above for the rationale.
+    groups:
+      pip-minor-patch:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
     # mkdocs 2.0 removes the plugin system and rewrites theming: Material for MkDocs
     # warns that every plugin and theme override breaks, with no migration path. The
     # docs site depends on both (the alerts hook, overrides/main.html), so a 2.x bump
