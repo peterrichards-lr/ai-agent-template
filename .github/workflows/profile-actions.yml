@@ -1,0 +1,49 @@
+name: CI Profile Action Pins
+
+# Exists so Dependabot updates actions that only the CI profiles use.
+#
+# Dependabot's github-actions ecosystem reads `.github/workflows/` and nothing else, so
+# an action that appears only in `.agents/templates/ci/*.yml` (setup-go, setup-java,
+# setup-node) was never proposed for an update at all (#208). Pinning it here puts it
+# in Dependabot's view; `scripts/sync_ci_profile_pins.py` then copies the bumped pin
+# into the profiles, and tests/test_ci_profiles.py fails until it has.
+#
+# Manual trigger only: no pull request, push or schedule runs it, so it supplies no
+# status check and costs nothing. Running it by hand just checks that each action still
+# installs. `bootstrap_template.py --clean-template` removes it with the profiles.
+#
+# When a profile starts using a new action that no other workflow pins, add a step for
+# it here; `sync_ci_profile_pins.py --check` reports any you miss as "untracked".
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  profile-actions:
+    name: Install the profile-only actions
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Set up Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: 'stable'
+          cache: false
+
+      - name: Set up Java
+        uses: actions/setup-java@dd06d9cba3e5552c54d9f8ea23572deb30010f7c # v6.0.0
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Set up Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: '22'

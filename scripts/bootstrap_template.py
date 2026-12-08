@@ -159,11 +159,14 @@ MAKEFILE_PROFILE_END_MARKER = '# <<< BOOTSTRAP LANGUAGE PROFILE <<<'
 #
 # The library lives beside the other tracked bootstrap seeds in .agents/templates/ rather
 # than in .github/workflows/, because anything in the workflows directory is a workflow
-# GitHub will try to run. Note that Dependabot's github-actions ecosystem only scans
-# .github/workflows, so pins inside the library are bumped when a profile is installed
-# and thereafter, not while it sits in the library.
+# GitHub will try to run. Dependabot's github-actions ecosystem only scans
+# .github/workflows, so the library never gets a Dependabot bump of its own: the
+# workflows are the source of truth for pins, scripts/sync_ci_profile_pins.py copies
+# them into the library, and PROFILE_ACTIONS_WORKFLOW_RELPATH pins the actions only
+# the profiles use so that Dependabot watches them too (#208).
 CI_PROFILE_DIR_RELPATH = Path('.agents') / 'templates' / 'ci'
 CI_WORKFLOW_RELPATH = Path('.github') / 'workflows' / 'ci.yml'
+PROFILE_ACTIONS_WORKFLOW_RELPATH = Path('.github') / 'workflows' / 'profile-actions.yml'
 
 # The two check-run contexts every profile reports. Both are required status checks in
 # .github/rulesets/protect-main-branch.json, and neither may be renamed without editing
@@ -570,20 +573,34 @@ def clean_ci_profile_library(root_dir: Path, dry_run: bool = False) -> list:
     self-test suite in #55: they describe stacks this project is not written in. The
     installed .github/workflows/ci.yml is untouched -- it is the project's workflow now.
 
+    The profile-actions workflow goes with them: it exists only so Dependabot updates
+    the library's pins (#208), and left behind it would raise Dependabot pull requests
+    for setup actions this project never runs.
+
     Returns the sorted relative POSIX paths that were (or would be) removed.
     """
+    removed = []
     profile_dir = root_dir / CI_PROFILE_DIR_RELPATH
-    if not profile_dir.exists():
-        return []
+    if profile_dir.exists():
+        if dry_run:
+            announce_planned_write(
+                CI_PROFILE_DIR_RELPATH.as_posix(), "remove the unused CI workflow profiles")
+        else:
+            shutil.rmtree(profile_dir)
+            print(f"  ✓ Removed the unused CI workflow profiles ({CI_PROFILE_DIR_RELPATH.as_posix()})")
+        removed.append(CI_PROFILE_DIR_RELPATH.as_posix())
 
-    if dry_run:
-        announce_planned_write(
-            CI_PROFILE_DIR_RELPATH.as_posix(), "remove the unused CI workflow profiles")
-        return [CI_PROFILE_DIR_RELPATH.as_posix()]
+    pins_workflow = root_dir / PROFILE_ACTIONS_WORKFLOW_RELPATH
+    if pins_workflow.exists():
+        if dry_run:
+            announce_planned_write(
+                PROFILE_ACTIONS_WORKFLOW_RELPATH.as_posix(), "remove the profile-actions workflow")
+        else:
+            pins_workflow.unlink()
+            print(f"  ✓ Removed the profile-actions workflow ({PROFILE_ACTIONS_WORKFLOW_RELPATH.as_posix()})")
+        removed.append(PROFILE_ACTIONS_WORKFLOW_RELPATH.as_posix())
 
-    shutil.rmtree(profile_dir)
-    print(f"  ✓ Removed the unused CI workflow profiles ({CI_PROFILE_DIR_RELPATH.as_posix()})")
-    return [CI_PROFILE_DIR_RELPATH.as_posix()]
+    return sorted(removed)
 
 
 def configure_language_profile(root_dir: Path, language: str, dry_run: bool = False):
