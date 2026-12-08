@@ -1173,6 +1173,69 @@ def configure_repository_seo(repo_desc: str = None, repo_topics: list = None, la
     else:
         print(f"  ⚠️ Warning: Could not update GitHub repo via gh CLI (Code {res.returncode}): {res.stderr.strip()}")
 
+# Labels the shipped automation names but GitHub does not create (#209). The two gate
+# labels are the escape hatches the failing checks tell a maintainer to apply
+# (check_closing_refs.py, check_pr_scope.py); the rest are the `labels:` in
+# .github/dependabot.yml, which Dependabot silently drops when they do not exist --
+# including no-issue-needed, without which every Dependabot PR fails the issue check.
+REPOSITORY_LABELS = {
+    'no-issue-needed': ('cfd3d7', 'Bypasses the Issue Link Check CI gate for genuinely trivial PRs'),
+    'bypass-sprawl': ('cfd3d7', 'Bypasses the PR scope sprawl guardrail for bug fixes that must touch more than 10 files'),
+    'dependencies': ('0366d6', 'Pull requests that update a dependency file'),
+    'github_actions': ('000000', 'Pull requests that update GitHub Actions code'),
+    'python': ('2b67c6', 'Pull requests that update Python code'),
+}
+
+def configure_repository_labels(root_dir: Path = None, dry_run: bool = False) -> list:
+    """Create the labels the CI gates and Dependabot rely on, if they are missing.
+
+    Pinned to root_dir for the same reason as configure_repository_seo: `gh` resolves
+    the repository from the working directory's remote. Existing labels are left as
+    they are (never recoloured or redescribed), and any failure is a warning, not an
+    abort: a missing label degrades a gate's escape hatch, it does not break the build.
+
+    Returns the names that were (or would be) created.
+    """
+    gh_bin = shutil.which('gh')
+    if not gh_bin:
+        print("  ⚠️ Skipping GitHub label setup: gh CLI not found in PATH.")
+        return []
+
+    print("🏷️ Configuring GitHub repository labels...")
+    if dry_run:
+        names = sorted(REPOSITORY_LABELS)
+        print(f"  [dry-run] would create any of these labels that are missing (in {root_dir}): "
+              f"{', '.join(names)}")
+        return names
+
+    listed = subprocess.run([gh_bin, 'label', 'list', '--limit', '500', '--json', 'name',
+                             '--jq', '.[].name'],
+                            cwd=root_dir, check=False, capture_output=True, text=True)
+    if listed.returncode != 0:
+        print(f"  ⚠️ Warning: Could not list GitHub labels via gh CLI "
+              f"(Code {listed.returncode}): {listed.stderr.strip()}")
+        return []
+
+    existing = set(listed.stdout.split('\n'))
+    created = []
+    for name, (color, description) in sorted(REPOSITORY_LABELS.items()):
+        if name in existing:
+            continue
+        res = subprocess.run([gh_bin, 'label', 'create', name, '--color', color,
+                              '--description', description],
+                             cwd=root_dir, check=False, capture_output=True, text=True)
+        if res.returncode == 0:
+            created.append(name)
+        else:
+            print(f"  ⚠️ Warning: Could not create label '{name}' "
+                  f"(Code {res.returncode}): {res.stderr.strip()}")
+
+    if created:
+        print(f"  ✓ Created GitHub labels: {', '.join(created)}")
+    else:
+        print("  ✓ GitHub labels already present")
+    return created
+
 def ensure_claude_skills_symlink(root_dir: Path, dry_run: bool = False) -> bool:
     """Ensure .claude/skills relative symlink exists and points to ../.agents/skills."""
     claude_dir = root_dir / '.claude'
@@ -1548,6 +1611,7 @@ def bootstrap(
     configure_repository_seo(
         repo_desc=repo_desc, repo_topics=parsed_topics, language=language,
         root_dir=root_dir, dry_run=dry_run)
+    configure_repository_labels(root_dir=root_dir, dry_run=dry_run)
 
     # 7. Optionally configure GitHub Branch Protection Ruleset
     if setup_branch_protection and dry_run:
