@@ -22,6 +22,7 @@ from datetime import datetime
 from pathlib import Path
 
 import pytest
+import yaml
 
 # Add scripts directory to import path
 sys.path.insert(0, str(Path(__file__).parent.parent / 'scripts'))
@@ -37,11 +38,13 @@ from bootstrap_template import (
     PRE_COMMIT_CONFIG_RELPATH,
     PYTHON_PACKAGE_MARKER_RELPATH,
     PYTHON_REQUIREMENTS_RELPATH,
+    REPOSITORY_LABELS,
     TEMPLATE_PROJECT_NAME,
     TEMPLATE_SELF_TEST_RELPATH,
     clean_python_scaffolding,
     configure_doctor_precommit_hook,
     configure_language_profile,
+    configure_repository_labels,
     configure_repository_seo,
     ensure_agent_state_scratchpad,
 )
@@ -254,6 +257,70 @@ def test_repository_seo_makes_no_remote_call_in_dry_run(tmp_path, monkeypatch):
     monkeypatch.setattr(bootstrap_template.subprocess, 'run', forbidden_run)
 
     configure_repository_seo(repo_topics=['ai-agent'], root_dir=tmp_path, dry_run=True)
+
+def _fake_gh(monkeypatch, existing_labels, fail_create=()):
+    """Stand in for `gh`: answer `label list`, record every call and its cwd."""
+    calls = []
+
+    class Result:
+        def __init__(self, returncode=0, stdout='', stderr=''):
+            self.returncode, self.stdout, self.stderr = returncode, stdout, stderr
+
+    def fake_run(cmd, **kwargs):
+        calls.append((cmd, kwargs.get('cwd')))
+        if cmd[1:3] == ['label', 'list']:
+            return Result(stdout='\n'.join(existing_labels) + '\n')
+        if cmd[1:3] == ['label', 'create'] and cmd[3] in fail_create:
+            return Result(returncode=1, stderr='HTTP 403')
+        return Result()
+
+    monkeypatch.setattr(bootstrap_template.shutil, 'which', lambda name: '/usr/bin/gh')
+    monkeypatch.setattr(bootstrap_template.subprocess, 'run', fake_run)
+    return calls
+
+def test_bootstrap_creates_the_labels_the_gates_and_dependabot_name(tmp_path, monkeypatch):
+    """#209: the scope gate told a maintainer to apply 'bypass-sprawl', which did not exist."""
+    calls = _fake_gh(monkeypatch, existing_labels=['bug', 'dependencies'])
+
+    created = configure_repository_labels(root_dir=tmp_path)
+
+    assert set(created) == set(REPOSITORY_LABELS) - {'dependencies'}
+    assert {'no-issue-needed', 'bypass-sprawl'} <= set(created)
+    assert all(cwd == tmp_path for _, cwd in calls), "gh must run inside the project"
+    assert not any(cmd[3] == 'dependencies' for cmd, _ in calls if cmd[1:3] == ['label', 'create']), (
+        "An existing label must be left alone, not recreated or recoloured"
+    )
+
+def test_labels_named_by_the_gates_and_dependabot_are_all_provisioned():
+    """Every label the automation names must be one bootstrap creates."""
+    scripts_dir = Path(bootstrap_template.__file__).parent
+    gate_labels = set()
+    for script in ('check_pr_scope.py', 'check_closing_refs.py'):
+        gate_labels |= set(re.findall(r"'(no-issue-needed|bypass-sprawl)'",
+                                      (scripts_dir / script).read_text(encoding='utf-8')))
+    dependabot = yaml.safe_load(
+        (scripts_dir.parent / '.github' / 'dependabot.yml').read_text(encoding='utf-8'))
+    dependabot_labels = {label for update in dependabot['updates'] for label in update.get('labels', [])}
+
+    assert gate_labels == {'no-issue-needed', 'bypass-sprawl'}
+    assert (gate_labels | dependabot_labels) <= set(REPOSITORY_LABELS)
+
+def test_a_failed_label_create_warns_and_carries_on(tmp_path, monkeypatch, capsys):
+    _fake_gh(monkeypatch, existing_labels=[], fail_create=('bypass-sprawl',))
+
+    created = configure_repository_labels(root_dir=tmp_path)
+
+    assert 'bypass-sprawl' not in created and 'no-issue-needed' in created
+    assert "Could not create label 'bypass-sprawl'" in capsys.readouterr().out
+
+def test_repository_labels_make_no_remote_call_in_dry_run(tmp_path, monkeypatch):
+    def forbidden_run(cmd, **kwargs):
+        raise AssertionError(f"dry run must not invoke: {cmd}")
+
+    monkeypatch.setattr(bootstrap_template.shutil, 'which', lambda name: '/usr/bin/gh')
+    monkeypatch.setattr(bootstrap_template.subprocess, 'run', forbidden_run)
+
+    assert configure_repository_labels(root_dir=tmp_path, dry_run=True) == sorted(REPOSITORY_LABELS)
 
 # --- #56: the documented Quickstart must actually work end to end ------------
 #
