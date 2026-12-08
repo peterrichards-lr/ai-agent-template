@@ -193,8 +193,13 @@ python3 scripts/bootstrap_template.py --name "my-awesome-service" --lang go --cl
   --repo-owner "my-org" --conduct-email "conduct@example.com"
 ```
 
+Bootstrap also creates, through `gh`, any missing labels the automation names: the two
+gate escape hatches (`no-issue-needed`, `bypass-sprawl`) and the labels `.github/dependabot.yml`
+applies, which Dependabot silently drops when they do not exist. Existing labels are left
+untouched (#209).
+
 Add `--dry-run` to print every planned mutation -- file writes, deletions, `gh repo edit`
-calls and hook installation -- without applying any of them. A real run refuses a working
+and `gh label` calls and hook installation -- without applying any of them. A real run refuses a working
 tree whose tracked files have uncommitted changes unless `--allow-dirty` is passed: bootstrap
 rewrites and deletes tracked files, and a committed tree is what makes `git restore .` a
 complete undo. Outside a git work tree it warns instead, since there is nothing to restore from.

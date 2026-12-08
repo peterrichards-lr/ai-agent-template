@@ -42,6 +42,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   actions so Dependabot watches them; and `test_every_profile_pin_matches_the_workflows`
   fails on any drift, naming the command that fixes it. `--clean-template` removes the
   profile-actions workflow with the profiles (#208).
+- Bootstrap now creates the labels the shipped automation names: `no-issue-needed` and
+  `bypass-sprawl`, the escape hatches the issue-link and scope gates tell a maintainer to
+  apply, and the `dependencies`, `github_actions` and `python` labels `.github/dependabot.yml`
+  sets. A bootstrapped repository had only GitHub's defaults, so neither escape hatch could be
+  applied and Dependabot dropped `no-issue-needed` from its PRs. Missing labels are created
+  through `gh`, pinned to the project directory; existing ones are left alone; a failure warns
+  rather than aborts; `--dry-run` previews it. A test keeps the list in step with the labels
+  the gates and `dependabot.yml` name (#209).
 
 ## [2.7.0] - 2026-10-19
 
