@@ -388,12 +388,12 @@ def announce_planned_write(rel_path, summary: str):
     print(f"  [dry-run] would update {rel_path}: {summary}")
 
 def check_system_dependencies(strict: bool = False):
-    """Verify presence of essential tools: python >= 3.8, git, gh, pre-commit."""
+    """Verify presence of essential tools: python >= 3.11, git, gh, pre-commit."""
     print("🔍 Checking system dependencies...")
 
     py_version = sys.version_info
-    if py_version < (3, 8):
-        print(f"❌ Error: Python 3.8+ is required. Found Python {py_version.major}.{py_version.minor}", file=sys.stderr)
+    if py_version < (3, 11):
+        print(f"❌ Error: Python 3.11+ is required. Found Python {py_version.major}.{py_version.minor}", file=sys.stderr)
         sys.exit(1)
     print(f"  ✓ Python {py_version.major}.{py_version.minor}.{py_version.micro}")
 
@@ -1046,7 +1046,7 @@ Core application built with **{language.capitalize()}** using AI Agent-Assisted 
 
 ### Prerequisites
 - Language runtime for **{language.capitalize()}**
-- Python 3.8+ (for pre-commit hooks and documentation helpers)
+- Python 3.11+ (for pre-commit hooks and documentation helpers)
 - Git & GitHub CLI (`gh`)
 
 ### Quick Setup
