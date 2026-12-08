@@ -43,10 +43,10 @@ jobs:
           # history behind them; the default shallow fetch has neither.
           fetch-depth: 0
 
-      - name: Set up Python 3.10
+      - name: Set up Python 3.11
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: '3.10'
+          python-version: '3.11'
 
       # The pushed ref is verified before anything is published. A tag that is
       # lightweight, malformed, or pointing somewhere other than the commit that was

@@ -16,6 +16,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The minimum Python for the template's tooling is now **3.11** (was 3.10 in CI and 3.8 in the
+  bootstrapper's check). pre-commit 4.7.0 requires Python 3.11, so every workflow and every CI
+  profile under `.agents/templates/ci/` failed `make setup-tooling` on Dependabot's pre-commit
+  bump. All workflows and CI profiles now set up Python 3.11, the floor rather than the newest
+  release, and `bootstrap_template.py` refuses anything older. Adopters on Python 3.10 must
+  upgrade before taking the pre-commit bump (#206).
+
 ### Fixed
 
 - Bootstrap now creates the labels the shipped automation names: `no-issue-needed` and
