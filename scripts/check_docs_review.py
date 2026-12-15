@@ -37,10 +37,36 @@ def is_changelog_fragment(path: Path) -> bool:
     not a document: a review footer in it would be copied into CHANGELOG.md."""
     return 'changelog.d' in path.parts and path.name not in ('README.md', '.gitkeep')
 
-def should_ignore(path: Path) -> bool:
+def is_checkout_root(directory: Path) -> bool:
+    """A directory holding its own `.git` is another checkout: a git worktree (`.git` is a file),
+    such as a Claude Code agent's `.claude/worktrees/<agent>/`, or a nested clone."""
+    return (directory / '.git').exists()
+
+def is_in_nested_checkout(path: Path, root_dir: Path) -> bool:
+    """True when `path` lies inside another checkout below `root_dir`.
+
+    Such files belong to another branch, often an agent's unfinished work: checking, stamping
+    or counting them here would let one agent's work in progress block every other commit
+    (#217). Matched by the `.git` entry rather than by a directory name, so a directory that
+    happens to be called `worktrees` is still scanned.
+    """
+    try:
+        relative = path.relative_to(root_dir)
+    except ValueError:
+        return False
+    directory = root_dir
+    for part in relative.parts[:-1]:
+        directory = directory / part
+        if is_checkout_root(directory):
+            return True
+    return False
+
+def should_ignore(path: Path, root_dir: Path = None) -> bool:
     for part in path.parts:
         if part in IGNORE_DIRS:
             return True
+    if root_dir is not None and is_in_nested_checkout(path, root_dir):
+        return True
     return is_changelog_fragment(path)
 
 def parse_date(date_str: str) -> datetime:
@@ -60,7 +86,7 @@ def check_docs(max_review_days: int, max_update_days: int, max_gap_days: int, ro
 
     extra_files = [root_dir / f for f in EXTRA_DOC_FILES if (root_dir / f).exists()]
     for doc_path in list(root_dir.rglob('*.md')) + extra_files:
-        if should_ignore(doc_path):
+        if should_ignore(doc_path, root_dir):
             continue
 
         scanned_count += 1

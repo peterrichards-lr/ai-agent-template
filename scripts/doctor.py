@@ -26,7 +26,7 @@ from pathlib import Path
 
 # Allow importing sibling script helpers regardless of invocation working directory
 sys.path.insert(0, str(Path(__file__).parent.resolve()))
-from check_docs_review import IGNORE_DIRS
+from check_docs_review import IGNORE_DIRS, is_checkout_root
 
 ADOPTER_MODE = 'adopter'
 TEMPLATE_MODE = 'template'
@@ -110,6 +110,10 @@ def iter_scannable_files(root_dir: Path):
             child = current_dir / dir_name
             rel_child = dir_name if rel_dir == '.' else f"{rel_dir}/{dir_name}"
             if dir_name in IGNORE_DIRS or rel_child in EXCLUDED_DIRECTORY_PATHS:
+                continue
+            # Another checkout (an agent's git worktree, a nested clone) is another branch's
+            # files, not this project's (#217).
+            if is_checkout_root(child):
                 continue
             # Never descend a symlinked directory: .claude/skills points back
             # into .agents/skills and would be scanned (and reported) twice.
