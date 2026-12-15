@@ -249,6 +249,27 @@ def test_repository_seo_is_pinned_to_the_project_directory(tmp_path, monkeypatch
 
     assert recorded['cwd'] == tmp_path
 
+def test_repository_seo_turns_on_delete_branch_on_merge(tmp_path, monkeypatch, capsys):
+    """GitHub does not copy this setting from a template, so merged branches piled up (#218)."""
+    recorded = {}
+
+    class SucceedingRun:
+        returncode = 0
+        stderr = ''
+
+    def record_run(cmd, **kwargs):
+        recorded['cmd'] = cmd
+        return SucceedingRun()
+
+    monkeypatch.setattr(bootstrap_template.shutil, 'which', lambda name: '/usr/bin/gh')
+    monkeypatch.setattr(bootstrap_template.subprocess, 'run', record_run)
+
+    configure_repository_seo(repo_topics=['ai-agent'], root_dir=tmp_path)
+    assert '--delete-branch-on-merge' in recorded['cmd']
+
+    configure_repository_seo(repo_topics=['ai-agent'], root_dir=tmp_path, dry_run=True)
+    assert '--delete-branch-on-merge' in capsys.readouterr().out.splitlines()[-1]
+
 def test_repository_seo_makes_no_remote_call_in_dry_run(tmp_path, monkeypatch):
     def forbidden_run(cmd, **kwargs):
         raise AssertionError(f"dry run must not invoke: {cmd}")

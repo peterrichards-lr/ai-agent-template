@@ -9,7 +9,10 @@ never turned on: copy `mkdocs.yml`, `.github/workflows/docs.yml`,
 `requirements-docs.txt` and the shared docs files (`overrides/`,
 `scripts/mkdocs_github_alerts.py`, `scripts/check_docs_rendered.py`,
 `docs/about.md`) back from the template and apply the two edits `--docs-site`
-would have made, described below.
+would have made, described below. For a docs profile, also copy
+`.agents/templates/docs-profiles/`. Running bootstrap again with `--docs-site`
+before the files are back only warns and skips the site, and any `--docs-profile`
+with it.
 
 ## Turn it on during bootstrap
 
@@ -97,4 +100,4 @@ horizontal rule.
 
 <!-- markdownlint-disable MD049 -->
 ---
-*Last Updated: 2026-10-16* | *Last Reviewed: 2026-10-16*
+*Last Updated: 2026-12-15* | *Last Reviewed: 2026-10-16*

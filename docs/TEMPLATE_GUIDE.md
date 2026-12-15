@@ -198,6 +198,10 @@ gate escape hatches (`no-issue-needed`, `bypass-sprawl`) and the labels `.github
 applies, which Dependabot silently drops when they do not exist. Existing labels are left
 untouched (#209).
 
+GitHub does not copy repository settings from a template, so the same `gh repo edit` call that
+sets the description and topics also turns on **Automatically delete head branches**. Without
+it, merged branches pile up on the remote until someone deletes them by hand (#218).
+
 Add `--dry-run` to print every planned mutation -- file writes, deletions, `gh repo edit`
 and `gh label` calls and hook installation -- without applying any of them. A real run refuses a working
 tree whose tracked files have uncommitted changes unless `--allow-dirty` is passed: bootstrap
@@ -326,4 +330,4 @@ these placeholders is still live, citing the file and line. Supply `--repo-owner
 
 <!-- markdownlint-disable MD049 -->
 ---
-*Last Updated: 2026-10-19* | *Last Reviewed: 2026-10-19*
+*Last Updated: 2026-12-15* | *Last Reviewed: 2026-10-19*
