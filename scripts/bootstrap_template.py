@@ -173,6 +173,10 @@ MAKEFILE_PROFILE_END_MARKER = '# <<< BOOTSTRAP LANGUAGE PROFILE <<<'
 CI_PROFILE_DIR_RELPATH = Path('.agents') / 'templates' / 'ci'
 CI_WORKFLOW_RELPATH = Path('.github') / 'workflows' / 'ci.yml'
 PROFILE_ACTIONS_WORKFLOW_RELPATH = Path('.github') / 'workflows' / 'profile-actions.yml'
+# Copies Dependabot's action bumps into the profiles on its own pull requests (#237).
+PROFILE_PINS_SYNC_WORKFLOW_RELPATH = Path('.github') / 'workflows' / 'profile-pins-sync.yml'
+# Workflows that exist only for the profile library, so they go with it.
+PROFILE_ONLY_WORKFLOW_RELPATHS = (PROFILE_ACTIONS_WORKFLOW_RELPATH, PROFILE_PINS_SYNC_WORKFLOW_RELPATH)
 
 # The two check-run contexts every profile reports. Both are required status checks in
 # .github/rulesets/protect-main-branch.json, and neither may be renamed without editing
@@ -579,9 +583,10 @@ def clean_ci_profile_library(root_dir: Path, dry_run: bool = False) -> list:
     self-test suite in #55: they describe stacks this project is not written in. The
     installed .github/workflows/ci.yml is untouched -- it is the project's workflow now.
 
-    The profile-actions workflow goes with them: it exists only so Dependabot updates
-    the library's pins (#208), and left behind it would raise Dependabot pull requests
-    for setup actions this project never runs.
+    The workflows that exist only for the library go with them: profile-actions, so
+    Dependabot updates the library's pins (#208) -- left behind it would raise Dependabot
+    pull requests for setup actions this project never runs -- and profile-pins-sync, which
+    copies those bumps into a library that is no longer there (#237).
 
     Returns the sorted relative POSIX paths that were (or would be) removed.
     """
@@ -596,15 +601,16 @@ def clean_ci_profile_library(root_dir: Path, dry_run: bool = False) -> list:
             print(f"  ✓ Removed the unused CI workflow profiles ({CI_PROFILE_DIR_RELPATH.as_posix()})")
         removed.append(CI_PROFILE_DIR_RELPATH.as_posix())
 
-    pins_workflow = root_dir / PROFILE_ACTIONS_WORKFLOW_RELPATH
-    if pins_workflow.exists():
+    for relpath in PROFILE_ONLY_WORKFLOW_RELPATHS:
+        workflow = root_dir / relpath
+        if not workflow.exists():
+            continue
         if dry_run:
-            announce_planned_write(
-                PROFILE_ACTIONS_WORKFLOW_RELPATH.as_posix(), "remove the profile-actions workflow")
+            announce_planned_write(relpath.as_posix(), "remove a workflow only the CI profiles use")
         else:
-            pins_workflow.unlink()
-            print(f"  ✓ Removed the profile-actions workflow ({PROFILE_ACTIONS_WORKFLOW_RELPATH.as_posix()})")
-        removed.append(PROFILE_ACTIONS_WORKFLOW_RELPATH.as_posix())
+            workflow.unlink()
+            print(f"  ✓ Removed a workflow only the CI profiles use ({relpath.as_posix()})")
+        removed.append(relpath.as_posix())
 
     return sorted(removed)
 

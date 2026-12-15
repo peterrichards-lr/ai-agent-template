@@ -1,0 +1,101 @@
+name: Profile Pins Sync
+
+# Dependabot updates action pins only in .github/workflows/, so every action bump it raises
+# leaves the CI profiles in .agents/templates/ci/ behind, and
+# test_every_profile_pin_matches_the_workflows fails until someone runs
+# scripts/sync_ci_profile_pins.py on the branch and pushes (ai-agent-template#237). This
+# workflow does that push for Dependabot's own pull requests.
+#
+# Why pull_request_target, and why it is safe here. Pushing needs a credential the
+# pull_request event never gives a Dependabot run. pull_request_target runs this file as it
+# is on the base branch, with the base branch's code, so the rule is that nothing from the
+# pull request is ever executed: the base checkout (`trusted/`) supplies the script, and the
+# pull request's checkout (`pr/`) is only data the script rewrites -- YAML pin lines. Both
+# checkouts keep no credentials; the token appears only in the final `git push`.
+#
+# Why a separate token. A push made with GITHUB_TOKEN does not start new workflow runs, so the
+# pull request would never get fresh required checks and could not merge. PROFILE_PINS_TOKEN
+# is a fine-grained personal access token (or GitHub App token) with Contents: read and write
+# on this repository only. Add it under the same name as both an Actions secret and a
+# Dependabot secret: which of the two a Dependabot-triggered pull_request_target run receives
+# is not something GitHub's documentation states. Without the secret the job only reports the
+# command to run by hand. See docs/TEMPLATE_GUIDE.md.
+
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened]
+    branches: [ main, master ]
+    paths:
+      - '.github/workflows/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  # Not a required check, and a newer push makes an older sync pointless.
+  cancel-in-progress: true
+
+jobs:
+  sync-profile-pins:
+    name: Sync CI profile pins (Dependabot)
+    # Dependabot's own pull requests from this repository only: never a fork, never a human's
+    # branch. The author, not the actor, so a later push by someone else does not widen it.
+    if: >-
+      github.event.pull_request.user.login == 'dependabot[bot]' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    env:
+      PROFILE_PINS_TOKEN: ${{ secrets.PROFILE_PINS_TOKEN }}
+    steps:
+      - name: Check out the base branch (the script that runs)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: trusted
+          persist-credentials: false
+
+      - name: Check out the pull request (data only)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: pr
+          ref: ${{ github.event.pull_request.head.ref }}
+          persist-credentials: false
+
+      - name: Sync the profile pins
+        id: sync
+        run: |
+          set -euo pipefail
+          python3 trusted/scripts/sync_ci_profile_pins.py --root pr
+          if git -C pr diff --quiet; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "The CI profiles already match the workflows' pins."
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            git -C pr diff --stat
+          fi
+
+      - name: Push the synced pins
+        if: steps.sync.outputs.changed == 'true'
+        env:
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          if [ -z "$PROFILE_PINS_TOKEN" ]; then
+            {
+              echo "### CI profile pins are behind"
+              echo ""
+              echo "No \`PROFILE_PINS_TOKEN\` secret is configured, so this was not pushed. Run"
+              echo "\`python3 scripts/sync_ci_profile_pins.py\` on \`$HEAD_REF\` and push, or add the"
+              echo "secret (docs/TEMPLATE_GUIDE.md)."
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "::notice::PROFILE_PINS_TOKEN is not set; run scripts/sync_ci_profile_pins.py by hand."
+            exit 0
+          fi
+          git -C pr config user.name 'github-actions[bot]'
+          git -C pr config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git -C pr commit -qa \
+            -m "build(deps): copy the action bumps into the CI profiles" \
+            -m "Ran scripts/sync_ci_profile_pins.py: Dependabot updates only .github/workflows, so the profiles need the same pins."
+          # Not forced: if Dependabot pushed again meanwhile, this fails and the next run syncs.
+          git -C pr push "https://x-access-token:${PROFILE_PINS_TOKEN}@github.com/${REPO}.git" "HEAD:${HEAD_REF}"
