@@ -718,8 +718,9 @@ def enable_docs_site(root_dir: Path, project_name: str, repo_owner: str = None,
         # Usually a project bootstrapped earlier with --clean-template and no --docs-site,
         # which deleted the scaffold. Name the supported way back rather than just stopping.
         print(f"  ⚠️ Skipping --docs-site: {', '.join(missing)} not found. To add the site to a "
-              f"project that was bootstrapped without it, copy the files back from the template "
-              f"as {DOCS_SITE_HOWTO_RELPATH.as_posix()} describes.", file=sys.stderr)
+              f"project that was bootstrapped without it, run scripts/add_docs_site.py from a "
+              f"template checkout, as {DOCS_SITE_HOWTO_RELPATH.as_posix()} describes.",
+              file=sys.stderr)
         return False
 
     workflow, uncommented = uncomment_marked_block(
