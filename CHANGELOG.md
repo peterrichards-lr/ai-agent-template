@@ -19,6 +19,46 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 _Nothing yet._
 
+## [2.10.0] - 2026-12-15
+
+### Added
+
+- `scripts/add_docs_site.py` adds the documentation site to a project bootstrapped without
+  it. `--clean-template` without `--docs-site` deletes the site's scaffold, and running
+  bootstrap again would rewrite files the project has since made its own. So the only route
+  was copying the files back and editing them by hand, which a repository built from this
+  template did. Run from a template checkout with `--target <project>`, the script:
+  - copies each missing scaffold file, never overwriting one the project has;
+  - enables the site as `--docs-site` does, and applies any `--docs-profile`, recording its
+    path mappings. It says when a profile replaces `docs/about.md`;
+  - names any nav page the project lacks, which `mkdocs build --strict` would refuse.
+
+  It refuses a project that already has a site, a tree with uncommitted changes, and the
+  template itself. `--dry-run` lists the plan. The publish how-to and bootstrap's skip
+  warning now point to it (#236).
+
+### Fixed
+
+- The local pre-commit hooks no longer crash on Windows when they report. Since #219 they
+  start there, but Windows' console encoding defaults to cp1252, which can't print the `✓`,
+  `❌` and `⚠` five of the hook scripts use, so a hook failed with `UnicodeEncodeError` the
+  first time it printed. Every local hook now runs as `python -X utf8 scripts/...`, in Python's
+  UTF-8 mode, and the test that holds the hooks to the pattern requires it. A repository built
+  from this template found and fixed this downstream, shown on `windows-latest` (#233).
+- `make setup` works on an externally managed Python. Homebrew's `python3`, and Debian and
+  Ubuntu's system Python, refuse `pip install` (PEP 668), so `make setup` failed with
+  `externally-managed-environment` and the only way round it was a hand-made virtualenv. The
+  Makefile now picks its Python in this order: an explicit `PYTHON=...`, an active
+  virtualenv, the project's `.venv` when it exists, and then `python3`. When that `python3`
+  is externally managed, `make setup` first creates `.venv` and installs into it. CI's
+  `setup-python` interpreter isn't externally managed, so CI is unchanged (#234).
+- `docs/BRANCH_PROTECTION.md` now warns that rulesets do nothing on a private repository on
+  GitHub Free. A repository built from this template imported them, found them inert, and
+  could not tell. GitHub's API answers such a repository with HTTP 403, "Upgrade to GitHub Pro
+  or make this repository public". The page gives the `gh api .../rules/branches/main` check
+  for what is actually enforced, and says what still protects a repository without rulesets
+  (#235).
+
 ## [2.9.0] - 2026-12-15
 
 ### Added
@@ -611,7 +651,8 @@ Example of a released version, kept commented out so the stub starts clean:
 [1.0.0]: https://github.com/<GITHUB_OWNER_PLACEHOLDER>/ai-agent-template/releases/tag/v1.0.0
 -->
 
-[Unreleased]: https://github.com/<GITHUB_OWNER_PLACEHOLDER>/ai-agent-template/compare/v2.9.0...HEAD
+[Unreleased]: https://github.com/<GITHUB_OWNER_PLACEHOLDER>/ai-agent-template/compare/v2.10.0...HEAD
+[2.10.0]: https://github.com/<GITHUB_OWNER_PLACEHOLDER>/ai-agent-template/releases/tag/v2.10.0
 [2.9.0]: https://github.com/<GITHUB_OWNER_PLACEHOLDER>/ai-agent-template/releases/tag/v2.9.0
 [2.8.0]: https://github.com/<GITHUB_OWNER_PLACEHOLDER>/ai-agent-template/releases/tag/v2.8.0
 [2.7.0]: https://github.com/<GITHUB_OWNER_PLACEHOLDER>/ai-agent-template/releases/tag/v2.7.0
