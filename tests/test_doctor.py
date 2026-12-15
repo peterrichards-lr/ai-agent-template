@@ -47,6 +47,18 @@ def test_clean_bootstrapped_tree_reports_no_findings(tmp_path):
     make_bootstrapped_tree(tmp_path)
     assert run_doctor(tmp_path, mode=ADOPTER_MODE) == []
 
+def test_nested_checkouts_are_not_scanned(tmp_path):
+    """A worktree holds another branch's files, not this project's (#217). `.claude/worktrees`
+    was already excluded by path; this covers a worktree anywhere else in the tree."""
+    make_bootstrapped_tree(tmp_path)
+    worktree = tmp_path / '.worktrees' / 'feature-x'
+    worktree.mkdir(parents=True)
+    (worktree / '.git').write_text('gitdir: /elsewhere/.git/worktrees/feature-x\n', encoding='utf-8')
+    (worktree / 'AGENTS.md').write_text(
+        'Primary Unit Testing Command: `<TEST_COMMAND_PLACEHOLDER>`\n', encoding='utf-8')
+
+    assert run_doctor(tmp_path, mode=ADOPTER_MODE) == []
+
 def test_surviving_test_command_placeholder_is_reported_with_file_and_line(tmp_path):
     make_bootstrapped_tree(tmp_path)
     (tmp_path / 'AGENTS.md').write_text(

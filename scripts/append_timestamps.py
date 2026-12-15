@@ -13,7 +13,8 @@ from datetime import datetime
 
 # Allow importing sibling script helpers regardless of invocation working directory
 sys.path.insert(0, str(Path(__file__).parent.resolve()))
-from check_docs_review import strip_code_fences, FOOTER_REGEX, EXTRA_DOC_FILES, is_changelog_fragment
+from check_docs_review import (strip_code_fences, FOOTER_REGEX, EXTRA_DOC_FILES,
+                               is_changelog_fragment, is_in_nested_checkout)
 
 IGNORE_DIRS = {
     '.git', 'node_modules', '.venv', 'venv', 'env', '.smoke_venv',
@@ -22,10 +23,12 @@ IGNORE_DIRS = {
 
 FOOTER_PATTERN = FOOTER_REGEX
 
-def should_ignore(path: Path) -> bool:
+def should_ignore(path: Path, root_dir: Path = None) -> bool:
     for part in path.parts:
         if part in IGNORE_DIRS:
             return True
+    if root_dir is not None and is_in_nested_checkout(path, root_dir):
+        return True
     return is_changelog_fragment(path)
 
 def append_timestamps(root_dir: Path = None):
@@ -42,7 +45,7 @@ def append_timestamps(root_dir: Path = None):
 
     extra_files = [root_dir / f for f in EXTRA_DOC_FILES if (root_dir / f).exists()]
     for doc_path in list(root_dir.rglob('*.md')) + extra_files:
-        if should_ignore(doc_path):
+        if should_ignore(doc_path, root_dir):
             continue
 
         count += 1

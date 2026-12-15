@@ -75,6 +75,30 @@ def test_timestamps_and_review_skip_changelog_fragments(tmp_path):
         'a fragment without a footer is not a policy violation')
 
 
+def test_timestamps_and_review_skip_nested_checkouts(tmp_path):
+    """An agent's worktree is another branch's work in progress: it must not block commits here (#217)."""
+    worktree = tmp_path / '.claude' / 'worktrees' / 'agent-1'
+    (worktree / 'reports').mkdir(parents=True)
+    (worktree / '.git').write_text('gitdir: /elsewhere/.git/worktrees/agent-1\n', encoding='utf-8')
+    unfinished = worktree / 'reports' / 'draft.md'
+    unfinished.write_text('# Draft\n', encoding='utf-8')
+    clone = tmp_path / 'vendor' / 'other'
+    (clone / '.git').mkdir(parents=True)
+    (clone / 'NOTES.md').write_text('# Notes\n', encoding='utf-8')
+    # A directory merely named `worktrees` is still this project's documentation.
+    named = tmp_path / 'docs' / 'worktrees'
+    named.mkdir(parents=True)
+    (named / 'guide.md').write_text('# Guide\n', encoding='utf-8')
+
+    append_timestamps(tmp_path)
+
+    assert unfinished.read_text(encoding='utf-8') == '# Draft\n'
+    assert (clone / 'NOTES.md').read_text(encoding='utf-8') == '# Notes\n'
+    assert '*Last Updated:' in (named / 'guide.md').read_text(encoding='utf-8')
+    assert check_docs(max_review_days=180, max_update_days=180, max_gap_days=180,
+                      root_dir=tmp_path) is True, 'files in another checkout are not violations'
+
+
 def test_append_timestamps_underscore_idempotency(tmp_path):
     md_file = tmp_path / 'test_underscore.md'
     md_file.write_text(
