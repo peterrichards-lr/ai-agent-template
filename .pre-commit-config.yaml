@@ -37,12 +37,17 @@ repos:
     hooks:
       - id: actionlint
 
+  # Every local hook is `language: python` with `entry: python ...`, never `language: system`
+  # with `python3`: pre-commit then runs it in its own virtualenv, where `python` always exists.
+  # On Windows `python3` is often missing from PATH or resolves to the Microsoft Store stub, so a
+  # `python3` entry fails even though the scripts themselves are portable (ai-agent-template#219).
+  # A test holds every local hook to this.
   - repo: local
     hooks:
       - id: append-timestamps
         name: Append Markdown Timestamps
-        entry: python3 scripts/append_timestamps.py
-        language: system
+        entry: python scripts/append_timestamps.py
+        language: python
         files: (\.md|\.cursorrules|\.windsurfrules)$
         pass_filenames: false
 
@@ -50,15 +55,15 @@ repos:
       # scripts/release.py stops on them at release time. Checked when they are committed.
       - id: changelog-fragments
         name: Check Changelog Fragments
-        entry: python3 scripts/check_changelog_fragments.py
-        language: system
+        entry: python scripts/check_changelog_fragments.py
+        language: python
         files: ^changelog\.d/
         pass_filenames: false
 
       - id: check-docs-review
         name: Check Documentation Review Staleness
-        entry: python3 scripts/check_docs_review.py --max-review-days 180 --max-update-days 180
-        language: system
+        entry: python scripts/check_docs_review.py --max-review-days 180 --max-update-days 180
+        language: python
         files: (\.md|\.cursorrules|\.windsurfrules)$
         pass_filenames: false
 
@@ -69,17 +74,16 @@ repos:
       # doctor walks the whole tree, including files no commit touched.
       - id: doctor
         name: Verify No Template Placeholders Survive
-        entry: python3 scripts/doctor.py --mode template
-        language: system
+        entry: python scripts/doctor.py --mode template
+        language: python
         always_run: true
         pass_filenames: false
 
-      # language: python rather than system: the generator parses SKILL.md frontmatter
-      # with PyYAML, and an isolated hook environment means it never depends on which
-      # interpreter happens to be first on PATH.
+      # The generator parses SKILL.md frontmatter with PyYAML, so this hook's environment
+      # also installs it.
       - id: skill-index
         name: Check AGENTS.md Skill Index Is Generated
-        entry: python3 scripts/generate_skill_index.py --check
+        entry: python scripts/generate_skill_index.py --check
         language: python
         additional_dependencies: ['PyYAML==6.0.3']
         files: ^(AGENTS\.md|\.agents/skills/.*|scripts/generate_skill_index\.py)$
@@ -90,15 +94,15 @@ repos:
       # guard edit can make an untouched file start failing.
       - id: check-guards
         name: Check Project Guards
-        entry: python3 scripts/check_guards.py
-        language: system
+        entry: python scripts/check_guards.py
+        language: python
         always_run: true
         pass_filenames: false
 
       - id: check-provider-redirects
         name: Validate Provider Redirects
-        entry: python3 scripts/check_provider_redirects.py
-        language: system
+        entry: python scripts/check_provider_redirects.py
+        language: python
         files: ^(CLAUDE\.md|GEMINI\.md|\.cursorrules|\.windsurfrules|\.github/copilot-instructions\.md)$
         pass_filenames: false
 
@@ -108,7 +112,7 @@ repos:
       # by rewriting history after a ruleset blocks the merge.
       - id: check-commit-attribution
         name: Check Commit Author Attribution
-        entry: python3 scripts/check_commit_attribution.py
-        language: system
+        entry: python scripts/check_commit_attribution.py
+        language: python
         always_run: true
         pass_filenames: false

@@ -1072,6 +1072,20 @@ def test_pre_commit_config_registers_commit_attribution_hook():
     assert attribution_hook.get('pass_filenames') is False
     assert attribution_hook.get('always_run') is True
 
+def test_local_hooks_run_in_their_own_python_environment():
+    """`python3` with `language: system` fails on Windows, where `python3` is often missing or the
+    Microsoft Store stub; a pre-commit virtualenv always has `python` (#219)."""
+    config = Path(__file__).parent.parent / '.pre-commit-config.yaml'
+    data = yaml.safe_load(config.read_text(encoding='utf-8'))
+    local_hooks = [hook for repo in data['repos'] if repo['repo'] == 'local' for hook in repo['hooks']]
+    assert local_hooks, "no local hooks found"
+
+    wrong = [f"{hook['id']}: language {hook.get('language')!r}, entry {hook['entry']!r}"
+             for hook in local_hooks
+             if hook.get('language') != 'python' or not hook['entry'].startswith('python scripts/')]
+    assert not wrong, ("Local hooks must use `language: python` and `entry: python scripts/...`:\n  "
+                       + '\n  '.join(wrong))
+
 def test_shipped_rulesets_omit_unattributed_approval_rule():
     """docs/BRANCH_PROTECTION.md states neither shipped ruleset enables this rule -- keep that true."""
     ruleset_dir = Path(__file__).parent.parent / '.github' / 'rulesets'
