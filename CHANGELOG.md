@@ -19,6 +19,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 _Nothing yet._
 
+## [2.11.0] - 2026-12-15
+
+### Added
+
+- Dependabot's action bumps no longer need a hand-made follow-up commit. Dependabot updates
+  pins only in `.github/workflows/`, so every bump failed
+  `test_every_profile_pin_matches_the_workflows` until someone ran
+  `scripts/sync_ci_profile_pins.py` on the branch and pushed. Two pull requests in one week
+  needed that. `.github/workflows/profile-pins-sync.yml` now does it on Dependabot's own pull
+  requests, using `pull_request_target`:
+  - It runs only the base branch's copy of the script over the pull request's files, never
+    the pull request's code, and both checkouts keep no credentials.
+  - It is limited to pull requests that Dependabot opened, from this repository.
+  - It pushes with a `PROFILE_PINS_TOKEN` secret, because a `GITHUB_TOKEN` push starts no
+    workflow runs and would leave the PR without fresh required checks.
+
+  **To turn it on:** add a fine-grained token with Contents: Read and write on the
+  repository as both an Actions secret and a Dependabot secret (see `docs/TEMPLATE_GUIDE.md`).
+  Without it, the job only notes that the sync is needed. `--clean-template` removes the
+  workflow with the CI profiles (#237).
+
 ## [2.10.0] - 2026-12-15
 
 ### Added
@@ -651,7 +672,8 @@ Example of a released version, kept commented out so the stub starts clean:
 [1.0.0]: https://github.com/<GITHUB_OWNER_PLACEHOLDER>/ai-agent-template/releases/tag/v1.0.0
 -->
 
-[Unreleased]: https://github.com/<GITHUB_OWNER_PLACEHOLDER>/ai-agent-template/compare/v2.10.0...HEAD
+[Unreleased]: https://github.com/<GITHUB_OWNER_PLACEHOLDER>/ai-agent-template/compare/v2.11.0...HEAD
+[2.11.0]: https://github.com/<GITHUB_OWNER_PLACEHOLDER>/ai-agent-template/releases/tag/v2.11.0
 [2.10.0]: https://github.com/<GITHUB_OWNER_PLACEHOLDER>/ai-agent-template/releases/tag/v2.10.0
 [2.9.0]: https://github.com/<GITHUB_OWNER_PLACEHOLDER>/ai-agent-template/releases/tag/v2.9.0
 [2.8.0]: https://github.com/<GITHUB_OWNER_PLACEHOLDER>/ai-agent-template/releases/tag/v2.8.0
