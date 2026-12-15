@@ -34,7 +34,7 @@ AGENTS_MD = REPO_ROOT / 'AGENTS.md'
 TEMPLATE_GUIDE = REPO_ROOT / 'docs' / 'TEMPLATE_GUIDE.md'
 FEATURE_REQUEST_FORM = REPO_ROOT / '.github' / 'ISSUE_TEMPLATE' / 'feature_request.yml'
 
-ISSUE_LINK_WORKFLOW_RELPATH = '.github/workflows/issue-link-check.yml'
+ISSUE_LINK_WORKFLOW_RELPATH = '.github/workflows/pr-checks.yml'
 CLOSING_REF_SCRIPT_RELPATH = 'scripts/check_closing_refs.py'
 
 # Providers the pattern must generalise over. Naming several of them is what keeps

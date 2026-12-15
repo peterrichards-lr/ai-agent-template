@@ -21,8 +21,8 @@ All GitHub interactions MUST use the GitHub CLI (`gh`). Custom Python scripts us
 - Before creating a PR, verify branch status against main (`git fetch origin main && git log HEAD..origin/main --oneline`).
 - Once an implementation plan for that issue is approved (see `reflection-and-planning/SKILL.md` Rule 3), post a concise summary of it as a comment on the issue before starting implementation -- keeps a readable record of what was planned independent of the agent's chat session.
 
-**This is CI-enforced, not just documented here.** The "Issue Link Check"
-workflow (`.github/workflows/issue-link-check.yml`) executes `scripts/check_closing_refs.py`,
+**This is CI-enforced, not just documented here.** The "Verify PR references an issue" step
+of the PR Checks workflow (`.github/workflows/pr-checks.yml`) executes `scripts/check_closing_refs.py`,
 failing any PR with stray closing keywords or lacking a valid closing reference in `## Linked Issue`
 (unless the PR carries the `no-issue-needed` label -- an intentional escape hatch for genuinely
 trivial changes).
@@ -65,6 +65,11 @@ gh api 'repos/{owner}/{repo}/pulls/<number>/comments'
   - **Transient infrastructure flake** (runner fault, network error, registry/download timeout, API rate limit, cancelled job): re-run only the failed jobs with `gh run rerun <run-id> --failed`.
   - **Caused by the change**: fix the root cause locally, verify with `make verify`, and push a verified commit; re-running only reproduces the failure.
   - **Never delete a failed run.** Historical failed runs are vital diagnostic evidence cited in issues and PRs; keeping build history intact allows tracking recurrence and flake rates.
+  - **Every check failed within seconds, with no steps run: read the annotations before the code.** That pattern is GitHub refusing to start the job, not the change failing: a spent Actions allowance or spending limit ("recent account payments have failed or your spending limit needs to be increased"), or an Actions outage. `gh run view <run-id>` prints the run's annotations; `gh api repos/<owner>/<repo>/check-runs/<check-run-id>/annotations` gives one check's. Do not push "fixes" or re-run repeatedly -- neither can succeed, and every PR will show the same red. Report the block to the human, who owns billing, and say which checks are affected.
+- **Actions minutes are a budget on private repositories.** The Free plan includes about 2,000 minutes a month for private repositories, and every job is billed by the **whole minute**, rounded up: a six-second job costs a full minute, on every PR event. When this budget runs out, every check fails as above and anything gated on CI -- merges, deploys, a security fix -- stops. So:
+  - Add a small PR gate as a **step** of the existing `PR checks` job in `.github/workflows/pr-checks.yml`, with `if: ${{ !cancelled() }}` so it still reports when an earlier step fails -- not as a new workflow or job.
+  - Give non-required scans a `paths-ignore` for changes they cannot be affected by, as `.github/workflows/security-scan.yml` does for documentation, plus a schedule so untouched code is still covered.
+  - Measure before cutting: per-job durations from `gh run list` / `gh run view --json jobs` show where the minutes go.
 
 **Interaction with `human-in-the-loop/SKILL.md`**: pushing fixes in response to review is routine and needs no approval gate -- it is cheap and reversible, exactly like opening the PR was. Resolving a reviewer's thread on their behalf is not routine: marking a conversation resolved is the reviewer's own signal that they are satisfied with the answer. Push the fix, reply on the thread, and leave it to the reviewer to close.
 
@@ -177,8 +182,8 @@ Rule 4's default holds for most repositories. Some genuinely cannot take it: wor
 - Before the external ticket exists, open the mirror record with a **placeholder key** (`PROJ-XXXXX`) rather than inventing one, then rename it in place the moment the real key is assigned.
 - **Audit on a schedule, and close in one direction**: when the external item is resolved, close the mirror. A mirror record that outlives its external item is the drift, and it is the only kind an audit can catch cheaply.
 
-**The `Closes #N` link gate: GitHub Issues remains mandatory, by design.** `.github/workflows/issue-link-check.yml` and `scripts/check_closing_refs.py` understand `Closes #<number>` and GitHub issue URLs, and nothing else. That is deliberate rather than an oversight: the gate exists so that merging a PR *actually closes* the tracked item, and only GitHub's own parser can do that. A configurable ID pattern would let `Closes PROJ-123` satisfy the check while closing nothing -- a gate that validates a string instead of enforcing the outcome it was built for, which is worse than no gate. So a repo whose planning lives elsewhere still opens a GitHub issue per change; make it the mirror record and the cost is a title and a label, not a duplicate backlog. For changes genuinely too trivial for any issue, the existing `no-issue-needed` label is the escape hatch -- there is no need for a second one.
+**The `Closes #N` link gate: GitHub Issues remains mandatory, by design.** `.github/workflows/pr-checks.yml` and `scripts/check_closing_refs.py` understand `Closes #<number>` and GitHub issue URLs, and nothing else. That is deliberate rather than an oversight: the gate exists so that merging a PR *actually closes* the tracked item, and only GitHub's own parser can do that. A configurable ID pattern would let `Closes PROJ-123` satisfy the check while closing nothing -- a gate that validates a string instead of enforcing the outcome it was built for, which is worse than no gate. So a repo whose planning lives elsewhere still opens a GitHub issue per change; make it the mirror record and the cost is a title and a label, not a duplicate backlog. For changes genuinely too trivial for any issue, the existing `no-issue-needed` label is the escape hatch -- there is no need for a second one.
 
 <!-- markdownlint-disable MD049 -->
 ---
-*Last Updated: 2026-09-22* | *Last Reviewed: 2026-09-22*
+*Last Updated: 2026-12-15* | *Last Reviewed: 2026-09-22*

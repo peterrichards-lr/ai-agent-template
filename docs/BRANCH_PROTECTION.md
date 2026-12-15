@@ -21,10 +21,10 @@ several of this template's conventions into real, unbypassable gates.
   through a PR.
 - Requires this template's CI quality-gate job
   (`Code & Documentation Quality Verification`), its language build job
-  (`Build & Test` -- see the note below before importing), the Issue Link Check
-  (`Verify PR references an issue`, see `.github/workflows/issue-link-check.yml`),
-  and the Scope Sprawl Gate (`Verify PR scope sprawl guardrail`, see
-  `.github/workflows/pr-scope-check.yml`) to pass before merge.
+  (`Build & Test` -- see the note below before importing), and the PR checks job
+  (`PR checks`, see `.github/workflows/pr-checks.yml`), whose steps are the Issue Link
+  Check and the Scope Sprawl Gate, to pass before merge. They are steps of one job, not
+  separate jobs, because GitHub bills each job by the whole minute.
 - Requires at least 1 approving review. **Adjust this deliberately** if your
   team's workflow differs -- a solo developer importing this as-is cannot
   merge any PR because GitHub prohibits self-approval, and `bypass_actors: []`
@@ -63,7 +63,7 @@ one-size-fits-all config to apply blindly:
 
 - `required_status_checks[].context` values must exactly match your actual
   CI job names -- if you rename the `ci.yml` job or haven't added
-  `issue-link-check.yml` yet, update or remove the corresponding entry first,
+  `pr-checks.yml` yet, update or remove the corresponding entry first,
   or the required check will never be satisfiable and nothing will ever merge.
 - `required_approving_review_count` should reflect a deliberate choice about
   your team's review model, not this file's default.
@@ -145,4 +145,4 @@ not apply it silently.
 
 <!-- markdownlint-disable MD049 -->
 ---
-*Last Updated: 2026-09-06* | *Last Reviewed: 2026-09-06*
+*Last Updated: 2026-12-15* | *Last Reviewed: 2026-09-06*
