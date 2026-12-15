@@ -20,7 +20,30 @@
 SHELL := /bin/sh
 .DEFAULT_GOAL := help
 
-PYTHON ?= python3
+# Which Python the targets run (ai-agent-template#234), in order of precedence:
+#   1. `make ... PYTHON=/path/to/python`, used as given;
+#   2. an active virtualenv ($VIRTUAL_ENV), through `python3` on PATH;
+#   3. this project's .venv, when it exists;
+#   4. when `python3` is externally managed (PEP 668: Homebrew, Debian and Ubuntu system
+#      Pythons refuse `pip install`), a new .venv that `make setup` creates;
+#   5. otherwise `python3` as it is -- which is what CI's setup-python provides.
+VENV ?= .venv
+SYSTEM_PYTHON ?= python3
+ifeq ($(origin PYTHON), undefined)
+  ifneq ($(VIRTUAL_ENV),)
+    PYTHON := $(SYSTEM_PYTHON)
+  else ifneq ($(wildcard $(VENV)/bin/python $(VENV)/Scripts/python.exe),)
+    PYTHON := $(firstword $(wildcard $(VENV)/bin/python $(VENV)/Scripts/python.exe))
+  else
+    PYTHON_IS_MANAGED := $(shell $(SYSTEM_PYTHON) -c "import os, sys, sysconfig; sys.exit(0 if sys.prefix == sys.base_prefix and os.path.exists(os.path.join(sysconfig.get_path('stdlib'), 'EXTERNALLY-MANAGED')) else 1)" >/dev/null 2>&1 && echo yes)
+    ifeq ($(PYTHON_IS_MANAGED),yes)
+      PYTHON := $(VENV)/bin/python
+      CREATE_VENV := $(VENV)/bin/python
+    else
+      PYTHON := $(SYSTEM_PYTHON)
+    endif
+  endif
+endif
 
 # pre-commit is a Python package whose console script is not always on PATH -- pip
 # --user installs, a venv that is active for python but not for the shell, a CI image
@@ -65,7 +88,13 @@ help:
 
 setup: setup-tooling setup-lang
 
-setup-tooling:
+ifdef CREATE_VENV
+$(CREATE_VENV):
+	@echo "$(SYSTEM_PYTHON) is externally managed (PEP 668); creating $(VENV) for this project."
+	$(SYSTEM_PYTHON) -m venv $(VENV)
+endif
+
+setup-tooling: $(CREATE_VENV)
 	$(PYTHON) -m pip install -r requirements-dev.txt
 	$(PRE_COMMIT) install
 

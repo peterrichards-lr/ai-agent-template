@@ -66,6 +66,76 @@ def run_make(*args, cwd=None):
 
 # --- #46: the target vocabulary itself ---------------------------------------
 
+# --- Which Python the Makefile runs (#234) -----------------------------------------------
+
+FAKE_PYTHON = """#!/bin/sh
+# Stands in for the system python3: answers the PEP 668 probe from $FAKE_MANAGED and
+# creates a virtualenv's interpreter for `-m venv DIR`.
+if [ "$1" = "-c" ]; then [ "$FAKE_MANAGED" = yes ]; exit $?; fi
+if [ "$1" = "-m" ] && [ "$2" = "venv" ]; then mkdir -p "$3/bin" && touch "$3/bin/python"; exit 0; fi
+exit 0
+"""
+
+
+def _make_project(tmp_path):
+    (tmp_path / 'Makefile').write_text(read_makefile(), encoding='utf-8')
+    fake = tmp_path / 'fake-python3'
+    fake.write_text(FAKE_PYTHON, encoding='utf-8')
+    fake.chmod(0o755)
+    return tmp_path, str(fake)
+
+
+def _setup_commands(project, fake, managed, *extra, virtual_env=''):
+    env = {'PATH': '/usr/bin:/bin', 'FAKE_MANAGED': 'yes' if managed else 'no'}
+    if virtual_env:
+        env['VIRTUAL_ENV'] = virtual_env
+    result = subprocess.run(
+        ['make', '--no-print-directory', '-n', 'setup-tooling', f'SYSTEM_PYTHON={fake}', *extra],
+        cwd=str(project), capture_output=True, text=True, check=False, env=env)
+    assert result.returncode == 0, result.stderr
+    return result.stdout
+
+
+def test_an_externally_managed_python_gets_a_project_venv(tmp_path):
+    """Homebrew and Debian Pythons refuse `pip install` (PEP 668), so setup must not use them."""
+    project, fake = _make_project(tmp_path)
+    out = _setup_commands(project, fake, managed=True)
+    assert f'{fake} -m venv .venv' in out
+    assert '.venv/bin/python -m pip install -r requirements-dev.txt' in out
+
+
+def test_the_venv_rule_creates_the_interpreter_the_targets_then_use(tmp_path):
+    project, fake = _make_project(tmp_path)
+    created = subprocess.run(['make', '--no-print-directory', '.venv/bin/python', f'SYSTEM_PYTHON={fake}'],
+                             cwd=str(project), capture_output=True, text=True, check=False,
+                             env={'PATH': '/usr/bin:/bin', 'FAKE_MANAGED': 'yes'})
+    assert created.returncode == 0, created.stderr
+    assert (project / '.venv' / 'bin' / 'python').exists()
+    # Once it exists it is used, with no probe and no second venv.
+    out = _setup_commands(project, fake, managed=True)
+    assert '-m venv' not in out and out.startswith('.venv/bin/python -m pip install')
+
+
+def test_an_unmanaged_python_is_used_as_it_is(tmp_path):
+    """CI's setup-python is not externally managed: nothing about CI may change."""
+    project, fake = _make_project(tmp_path)
+    out = _setup_commands(project, fake, managed=False)
+    assert '-m venv' not in out
+    assert out.startswith(f'{fake} -m pip install -r requirements-dev.txt')
+
+
+def test_an_active_virtualenv_or_an_explicit_python_wins(tmp_path):
+    project, fake = _make_project(tmp_path)
+    (project / '.venv' / 'bin').mkdir(parents=True)
+    (project / '.venv' / 'bin' / 'python').touch()
+
+    active = _setup_commands(project, fake, True, virtual_env='/elsewhere/venv')
+    assert active.startswith(f'{fake} -m pip install') and '-m venv' not in active
+
+    explicit = _setup_commands(project, fake, True, 'PYTHON=/opt/py/bin/python')
+    assert explicit.startswith('/opt/py/bin/python -m pip install') and '-m venv' not in explicit
+
+
 def test_makefile_is_shipped_at_the_repository_root():
     """Compares against the real directory entry rather than calling exists(): macOS is
     case-insensitive, so a mis-cased path passes locally and fails only on Linux CI."""
