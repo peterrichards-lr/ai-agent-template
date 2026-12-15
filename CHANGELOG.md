@@ -19,6 +19,55 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 _Nothing yet._
 
+## [2.9.0] - 2026-12-15
+
+### Added
+
+- Every pull request now needs a changelog entry. The `PR checks` job gains a third step,
+  "Verify PR adds a changelog entry" (`scripts/check_changelog_entry.py`). It fails a PR
+  that adds no `changelog.d/` fragment the release can use and does not edit `CHANGELOG.md`.
+  Before this, a change could merge with no entry, and nobody noticed until the release notes
+  were written. The `no-changelog` label waives it for a change with nothing for the release
+  notes. Bootstrap creates the label, and Dependabot applies it to its own PRs, whose entries
+  `release.py` writes from the commit. The check is a step of the existing job, not a new one,
+  so it adds no billed minutes and no required status check. The PR template's checklist asks
+  for the fragment (#222).
+
+### Changed
+
+- The docs-site standard records the decision on Material for MkDocs' end of life
+  (2027-05-05) for every site built on it: hold, and revisit in Q1 2027, unless a
+  `mkdocs-material` vulnerability lands with no upstream fix first. Rule 7 of the
+  `docs-site-standard` skill gives the date, corrects the earlier 2026-11-05 figure, and says
+  why no site can migrate alone: the shared theme overrides and build hook would fail the
+  drift check for whichever site moved first (#194).
+- CI spends fewer Actions minutes. A private repository on the Free plan has about 2,000 a
+  month, and GitHub bills every job by the whole minute. A downstream repository spent its
+  allowance in two weeks, after which GitHub refused to start any job: every PR showed red
+  and deploys stopped.
+  - The issue-link and scope gates are now steps of one `PR checks` job in
+    `.github/workflows/pr-checks.yml`, replacing `issue-link-check.yml` and
+    `pr-scope-check.yml`. Each step reports even when another fails.
+  - **Action needed:** the required status checks in
+    `.github/rulesets/protect-main-branch.json` change from `Verify PR references an issue`
+    and `Verify PR scope sprawl guardrail` to `PR checks`. A repository that imported the
+    ruleset must make the same change on GitHub when it takes this update, or no PR can merge.
+  - The security scan skips documentation-only changes and runs weekly and on demand.
+  - The github-workflow skill documents the minutes budget, and says to read the check-run
+    annotations, not the code, when every check fails within seconds with no steps run
+    (#220).
+
+### Fixed
+
+- The local pre-commit hooks now work on Windows. They ran `python3 scripts/...` with
+  `language: system`, and on Windows `python3` is often missing from PATH or resolves to the
+  Microsoft Store stub, so every hook failed although the scripts themselves are portable. All
+  local hooks now use `language: python` with `entry: python scripts/...`, so pre-commit runs
+  each in its own virtualenv, where `python` always exists. This includes `skill-index`, which
+  was already `language: python` but still called `python3`. A test holds every local hook to
+  this. The first commit after updating is slower while pre-commit builds the hook
+  environments (#219).
+
 ## [2.8.0] - 2026-12-15
 
 ### Added
@@ -562,7 +611,8 @@ Example of a released version, kept commented out so the stub starts clean:
 [1.0.0]: https://github.com/<GITHUB_OWNER_PLACEHOLDER>/ai-agent-template/releases/tag/v1.0.0
 -->
 
-[Unreleased]: https://github.com/<GITHUB_OWNER_PLACEHOLDER>/ai-agent-template/compare/v2.8.0...HEAD
+[Unreleased]: https://github.com/<GITHUB_OWNER_PLACEHOLDER>/ai-agent-template/compare/v2.9.0...HEAD
+[2.9.0]: https://github.com/<GITHUB_OWNER_PLACEHOLDER>/ai-agent-template/releases/tag/v2.9.0
 [2.8.0]: https://github.com/<GITHUB_OWNER_PLACEHOLDER>/ai-agent-template/releases/tag/v2.8.0
 [2.7.0]: https://github.com/<GITHUB_OWNER_PLACEHOLDER>/ai-agent-template/releases/tag/v2.7.0
 [2.6.0]: https://github.com/<GITHUB_OWNER_PLACEHOLDER>/ai-agent-template/releases/tag/v2.6.0
