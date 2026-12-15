@@ -91,7 +91,7 @@ in, and every stack is driven through the same eight verbs:
 
 | Target | Contract |
 | :--- | :--- |
-| `make setup` | Install dev dependencies and the pre-commit Git hooks. |
+| `make setup` | Install dev dependencies and the pre-commit Git hooks. When `python3` is externally managed (PEP 668: Homebrew, Debian and Ubuntu system Pythons), it creates `.venv` and installs there; every target then uses `.venv` while it exists. An active virtualenv or `PYTHON=...` takes precedence. |
 | `make lint` | `pre-commit run --all-files` plus the stack's linters. |
 | `make test` | The stack's non-interactive test command. |
 | `make docs` | `generate_skill_index.py`, `append_timestamps.py`, then `check_docs_review.py`. |
