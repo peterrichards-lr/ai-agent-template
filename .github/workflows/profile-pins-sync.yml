@@ -54,7 +54,12 @@ jobs:
           path: trusted
           persist-credentials: false
 
-      - name: Check out the pull request (data only)
+      # Semgrep's pull-request-target-code-checkout rule asks for an audit that nothing from this
+      # checkout is executed. Audited: the only program run is trusted/scripts/..., started from
+      # the workspace root (so nothing under pr/ is importable), which reads and rewrites pr/'s
+      # YAML as text; `git -C pr` uses only .git metadata the pull request cannot supply. The
+      # tests in tests/test_ci_profiles.py fail if a step ever runs anything from pr/.
+      - name: Check out the pull request (data only)  # nosemgrep: yaml.github-actions.security.pull-request-target-code-checkout.pull-request-target-code-checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: pr
