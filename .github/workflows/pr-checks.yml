@@ -1,0 +1,84 @@
+name: PR Checks
+
+# The small pull-request gates, as steps of one job rather than one workflow each. GitHub
+# bills every job by the whole minute, so a one-step job that takes six seconds costs a full
+# minute on a private repository, on every PR event. Two separate workflows doubled that for
+# no extra coverage (ai-agent-template#220). Each gate after the first runs with
+# `if: ${{ !cancelled() }}`, so one failing gate still lets the rest report, and the job
+# fails if any of them did.
+#
+# The job's name, `PR checks`, is the required status check in
+# .github/rulesets/protect-main-branch.json. Renaming the job means changing the ruleset in
+# the same change, and on the live repository, or no pull request can merge.
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened, labeled, unlabeled]
+    branches:
+      - main
+      - master
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  # cancel-in-progress: false because this job supplies a required status check in
+  # .github/rulesets/protect-main-branch.json. Queuing rather than cancelling ensures
+  # the newest run reports last so the final check status reflects the latest state,
+  # and avoids aborting runs mid-execution. Note that GitHub still cancels pending runs
+  # if a newer run queues behind them. See #30.
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  pr-checks:
+    name: PR checks
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      REPO: ${{ github.repository }}
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Every PR closes an issue from its `## Linked Issue` section, and nowhere else
+      # (scripts/check_closing_refs.py). `no-issue-needed` waives the issue, not the rule
+      # against stray closing keywords.
+      - name: Verify PR references an issue
+        env:
+          PR_AUTHOR: ${{ github.event.pull_request.user.login || github.actor }}
+        run: |
+          set -euo pipefail
+
+          labels=$(gh pr view "$PR_NUMBER" --repo "$REPO" --json labels -q '.labels[].name')
+          allow_flag=""
+          if echo "$labels" | grep -qx "no-issue-needed"; then
+            echo "Note: 'no-issue-needed' label present, enforcing only that zero stray closing references exist."
+            allow_flag="--allow-no-issue"
+          fi
+
+          title=$(gh pr view "$PR_NUMBER" --repo "$REPO" --json title -q '.title')
+          gh pr view "$PR_NUMBER" --repo "$REPO" --json body -q '.body // ""' > /tmp/pr_body.md
+
+          python3 scripts/check_closing_refs.py --title "$title" --body-file /tmp/pr_body.md --actor "$PR_AUTHOR" $allow_flag
+
+      # One concern per PR (scripts/check_pr_scope.py). `bypass-sprawl` waives the file cap.
+      - name: Verify PR scope sprawl guardrail
+        if: ${{ !cancelled() }}
+        env:
+          BRANCH_NAME: ${{ github.head_ref }}
+        run: |
+          set -euo pipefail
+
+          title=$(gh pr view "$PR_NUMBER" --repo "$REPO" --json title -q '.title')
+          labels=$(gh pr view "$PR_NUMBER" --repo "$REPO" --json labels -q '.labels[].name' || true)
+          changed_count=$(gh pr view "$PR_NUMBER" --repo "$REPO" --json files -q '.files | length')
+
+          python3 scripts/check_pr_scope.py \
+            --branch "$BRANCH_NAME" \
+            --title "$title" \
+            --labels "$labels" \
+            --changed-count "$changed_count" \
+            --max-files 10

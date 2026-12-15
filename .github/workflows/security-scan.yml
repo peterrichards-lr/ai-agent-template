@@ -8,11 +8,31 @@ name: Security Scan
 # findings are triaged to zero -- and drop its `continue-on-error` in the same
 # commit, otherwise the required check can never actually fail.
 
+# A change that touches only documentation cannot add a vulnerability, so it does not pay for
+# a scan: Semgrep was the largest single cost after the build in a downstream repository that
+# ran out of its Free-plan Actions minutes (ai-agent-template#220). The weekly run catches new
+# rules and advisories against code nobody has touched, and workflow_dispatch runs it on demand.
 on:
   push:
     branches: [ main, master ]
+    paths-ignore:
+      - '**/*.md'
+      - 'docs/**'
+      - 'changelog.d/**'
+      - '.cursorrules'
+      - '.windsurfrules'
   pull_request:
     branches: [ main, master ]
+    # Keep in step with the push list above.
+    paths-ignore:
+      - '**/*.md'
+      - 'docs/**'
+      - 'changelog.d/**'
+      - '.cursorrules'
+      - '.windsurfrules'
+  schedule:
+    - cron: '17 6 * * 1'
+  workflow_dispatch:
 
 # Least privilege by default; each job widens only what it needs.
 permissions:
@@ -21,8 +41,8 @@ permissions:
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   # cancel-in-progress: true because neither job here supplies a required status
-  # check. This is the deliberate opposite of ci.yml, issue-link-check.yml and
-  # pr-scope-check.yml, which queue rather than cancel so the newest run reports
+  # check. This is the deliberate opposite of ci.yml and pr-checks.yml, which
+  # queue rather than cancel so the newest run reports
   # last against a required context (see #30). Nothing gates on this workflow, so
   # superseded runs are pure waste and are cancelled.
   cancel-in-progress: true

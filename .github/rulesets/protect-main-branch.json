@@ -30,8 +30,7 @@
         "required_status_checks": [
           { "context": "Code & Documentation Quality Verification" },
           { "context": "Build & Test" },
-          { "context": "Verify PR references an issue" },
-          { "context": "Verify PR scope sprawl guardrail" }
+          { "context": "PR checks" }
         ]
       }
     },

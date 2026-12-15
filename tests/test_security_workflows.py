@@ -93,12 +93,28 @@ def test_security_scan_cancels_superseded_runs():
         "must be cancelled rather than queued"
     )
 
-    for required_workflow in ('ci.yml', 'issue-link-check.yml', 'pr-scope-check.yml'):
+    for required_workflow in ('ci.yml', 'pr-checks.yml'):
         required = load_workflow(WORKFLOWS_DIR / required_workflow)
         assert required.get('concurrency', {}).get('cancel-in-progress') is False, (
             f"{required_workflow} supplies a required status check and must keep "
             f"cancel-in-progress: false"
         )
+
+
+def test_security_scan_skips_docs_only_changes_and_runs_weekly():
+    """A docs-only change cannot add a vulnerability; scanning it spends minutes for nothing (#220)."""
+    triggers = load_workflow(SECURITY_WORKFLOW)['on']
+
+    for event in ('push', 'pull_request'):
+        ignored = triggers[event].get('paths-ignore', [])
+        assert '**/*.md' in ignored and 'docs/**' in ignored, (
+            f"security-scan.yml must skip docs-only {event} events")
+        assert not any(pattern in ignored for pattern in ('.semgrep.yaml', '**/*.py', '**')), (
+            "the scanner's own rules and code must never be ignored")
+    assert triggers['push']['paths-ignore'] == triggers['pull_request']['paths-ignore'], (
+        "push and pull_request must skip the same docs-only paths")
+    assert triggers.get('schedule'), "a weekly run must cover code nobody has touched"
+    assert 'workflow_dispatch' in triggers
 
 
 def test_security_scan_declares_least_privilege_permissions():

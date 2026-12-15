@@ -53,7 +53,7 @@ permissions:
 # This is a THIRD case in this repository's concurrency convention, not an
 # instance of either existing one:
 #
-#   * ci.yml, issue-link-check.yml and pr-scope-check.yml set
+#   * ci.yml and pr-checks.yml set
 #     cancel-in-progress: false because each supplies a required status check.
 #     The newest run must report last so the final status reflects the latest
 #     commit (see #30).
