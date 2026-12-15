@@ -316,14 +316,14 @@ def test_labels_named_by_the_gates_and_dependabot_are_all_provisioned():
     """Every label the automation names must be one bootstrap creates."""
     scripts_dir = Path(bootstrap_template.__file__).parent
     gate_labels = set()
-    for script in ('check_pr_scope.py', 'check_closing_refs.py'):
-        gate_labels |= set(re.findall(r"'(no-issue-needed|bypass-sprawl)'",
+    for script in ('check_pr_scope.py', 'check_closing_refs.py', 'check_changelog_entry.py'):
+        gate_labels |= set(re.findall(r"'(no-issue-needed|bypass-sprawl|no-changelog)'",
                                       (scripts_dir / script).read_text(encoding='utf-8')))
     dependabot = yaml.safe_load(
         (scripts_dir.parent / '.github' / 'dependabot.yml').read_text(encoding='utf-8'))
     dependabot_labels = {label for update in dependabot['updates'] for label in update.get('labels', [])}
 
-    assert gate_labels == {'no-issue-needed', 'bypass-sprawl'}
+    assert gate_labels == {'no-issue-needed', 'bypass-sprawl', 'no-changelog'}
     assert (gate_labels | dependabot_labels) <= set(REPOSITORY_LABELS)
 
 def test_a_failed_label_create_warns_and_carries_on(tmp_path, monkeypatch, capsys):

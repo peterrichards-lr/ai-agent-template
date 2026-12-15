@@ -23,6 +23,14 @@ commit subject. One bullet is usual; plain text becomes a bullet. Start a breaki
   it failed, so the release can be fixed without searching (#212).
 ```
 
+## Required on every pull request
+
+The "Verify PR adds a changelog entry" step of the `PR checks` job fails a pull request that
+adds no fragment the release can use and does not edit `CHANGELOG.md`. If the change has
+nothing for a reader of the release notes -- a CI tweak, a typo, a Dependabot bump, whose entry
+the release writes from its commit -- add the `no-changelog` label instead. Bootstrap creates
+the label, and Dependabot applies it to its own pull requests.
+
 ## What happens at release
 
 `python3 scripts/release.py` gathers the fragments into the new version section, after any

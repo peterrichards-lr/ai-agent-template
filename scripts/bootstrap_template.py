@@ -1233,14 +1233,15 @@ def configure_repository_seo(repo_desc: str = None, repo_topics: list = None, la
     else:
         print(f"  ⚠️ Warning: Could not update GitHub repo via gh CLI (Code {res.returncode}): {res.stderr.strip()}")
 
-# Labels the shipped automation names but GitHub does not create (#209). The two gate
+# Labels the shipped automation names but GitHub does not create (#209). The three gate
 # labels are the escape hatches the failing checks tell a maintainer to apply
-# (check_closing_refs.py, check_pr_scope.py); the rest are the `labels:` in
+# (check_closing_refs.py, check_pr_scope.py, check_changelog_entry.py); the rest are the `labels:` in
 # .github/dependabot.yml, which Dependabot silently drops when they do not exist --
 # including no-issue-needed, without which every Dependabot PR fails the issue check.
 REPOSITORY_LABELS = {
     'no-issue-needed': ('cfd3d7', 'Bypasses the Issue Link Check CI gate for genuinely trivial PRs'),
     'bypass-sprawl': ('cfd3d7', 'Bypasses the PR scope sprawl guardrail for bug fixes that must touch more than 10 files'),
+    'no-changelog': ('cfd3d7', 'Waives the changelog entry check for a change with nothing for the release notes'),
     'dependencies': ('0366d6', 'Pull requests that update a dependency file'),
     'github_actions': ('000000', 'Pull requests that update GitHub Actions code'),
     'python': ('2b67c6', 'Pull requests that update Python code'),
