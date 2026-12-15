@@ -129,7 +129,7 @@ are deliberately few and general: edit them to fit this project, and keep the li
 | [`README.md`](./README.md) | Consumer-facing documentation & quick setup. |
 | [`CONTRIBUTING.md`](./CONTRIBUTING.md) | Contribution guidelines and quality gate commands. |
 | [`CODE_OF_CONDUCT.md`](./CODE_OF_CONDUCT.md) | Contributor Covenant v2.1 community standards. |
-| [`CHANGELOG.md`](./CHANGELOG.md) | Keep a Changelog history; update under `[Unreleased]` when merging user-visible changes. |
+| [`CHANGELOG.md`](./CHANGELOG.md) | Keep a Changelog history. Record a user-visible change as a fragment in [`changelog.d/`](./changelog.d/README.md); `scripts/release.py` gathers them into each version section. |
 | [`.editorconfig`](./.editorconfig) | Shared editor baseline (UTF-8, LF, final newline, trimmed trailing whitespace) matching the pre-commit hygiene hooks. |
 | [`.claude/skills`](./.claude/skills) | Tracked symlink to [`.agents/skills/`](./.agents/skills) for Claude Code auto-discovery. |
 | [`CLAUDE.md`](./CLAUDE.md) | Claude CLI discovery redirect. |

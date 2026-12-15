@@ -35,6 +35,7 @@ from release import (  # noqa: E402
     EXIT_OK,
     EXIT_REFUSED,
     CommitEntry,
+    Fragment,
     ReleaseError,
     apply_changelog_release,
     audit_issue_closures,
@@ -48,6 +49,7 @@ from release import (  # noqa: E402
     main,
     parse_commit,
     parse_version_tag,
+    read_fragments,
     render_changelog_entries,
     undeclared_breaking_changes,
 )
@@ -910,3 +912,154 @@ def test_release_management_skill_points_at_the_automation():
     )
     assert '.github/workflows/release.yml' in skill
     assert '--dry-run' in skill
+
+
+# ---------------------------------------------------------------------------
+# Changelog fragments (changelog.d/)
+# ---------------------------------------------------------------------------
+
+def write_fragments(root: Path, files: dict) -> Path:
+    directory = root / 'changelog.d'
+    directory.mkdir(parents=True, exist_ok=True)
+    for name, text in files.items():
+        (directory / name).write_text(text, encoding='utf-8')
+    return directory
+
+
+def test_read_fragments_orders_by_issue_then_slug_and_makes_bullets(tmp_path: Path):
+    write_fragments(tmp_path, {
+        'README.md': 'How to write a fragment.\n',
+        '12.fixed.md': 'The audit names the open issue.\nIt used to say only "failed".\n',
+        '3.added.md': '- A `--dry-run` flag (#3).\n',
+        'docs-site.changed.md': 'The docs site builds on Python 3.11.\n',
+    })
+
+    fragments = read_fragments(tmp_path)
+
+    assert [f.fragment_id for f in fragments] == ['3', '12', 'docs-site'], (
+        'issue-numbered fragments in number order, then slugs; README.md is not a fragment')
+    assert [f.category for f in fragments] == ['Added', 'Fixed', 'Changed']
+    assert fragments[0].lines == ('- A `--dry-run` flag (#3).',), 'a bullet is kept as written'
+    assert fragments[1].lines == ('- The audit names the open issue.',
+                                  '  It used to say only "failed".'), (
+        'plain text becomes one bullet, continuation lines indented under it')
+
+
+def test_read_fragments_names_every_fragment_it_cannot_use(tmp_path: Path):
+    """A misnamed fragment would land under the wrong heading or be dropped, then deleted."""
+    write_fragments(tmp_path, {
+        '12.feature.md': 'Not a Keep a Changelog category.\n',
+        'Fix-Typo.fixed.md': 'Upper case in the id.\n',
+        '4.fixed.md': '   \n',
+        '5.added.md': 'This one is fine.\n',
+    })
+
+    with pytest.raises(ReleaseError) as raised:
+        read_fragments(tmp_path)
+
+    message = str(raised.value)
+    for name in ('12.feature.md', 'Fix-Typo.fixed.md', '4.fixed.md'):
+        assert name in message
+    assert '5.added.md' not in message
+    assert 'empty' in message
+
+
+def test_read_fragments_without_the_directory_is_empty(tmp_path: Path):
+    assert read_fragments(tmp_path) == ()
+
+
+def fragment(name: str, *lines: str) -> Fragment:
+    fragment_id, category, _ = name.split('.')
+    return Fragment(Path('changelog.d') / name, fragment_id, category.capitalize(), tuple(lines))
+
+
+def test_apply_changelog_release_merges_fragments_after_the_curated_entries():
+    fragments = (
+        fragment('92.fixed.md', '- Bootstrap refuses to run without `--name`, which it needs to name the repository.'),
+        fragment('docs-site.added.md', '- A documentation site.'),
+    )
+    commits = [make_commit('fix(bootstrap): require --name (#92)'),
+               make_commit('feat(docs): add the site (#93)', sha='def5678')]
+
+    updated = apply_changelog_release(MINIMAL_CHANGELOG, 'v1.5.0', '2026-12-15', commits,
+                                      fragments=fragments)
+    section = extract_changelog_section(updated, 'v1.5.0')
+
+    added = section[section.index('### Added'):section.index('### Fixed')]
+    assert added.index('A curated entry a human wrote by hand') < added.index('A documentation site'), (
+        'fragments follow the hand-written [Unreleased] entries')
+    assert 'which it needs to name the repository' in section
+    assert 'require --name' not in section, (
+        "a fragment named after issue #92 covers the commit stamped (#92), as a curated (#92) does")
+    assert section.count('### Fixed') == 1
+    assert '_Nothing yet._' in updated[:updated.index('## [1.5.0]')], '[Unreleased] is reset'
+
+
+def test_curated_breaking_signals_read_fragments_too():
+    fragments = (fragment('90.removed.md', '- `bootstrap_template.py` no longer accepts `-y`.'),
+                 fragment('91.added.md', '- **Breaking**: `--name` is now required.'))
+
+    signals = curated_breaking_signals(MINIMAL_CHANGELOG, fragments)
+
+    assert sorted(category for category, _ in signals) == ['Added', 'Removed']
+    assert undeclared_breaking_changes([make_commit('feat: x (#1)')], MINIMAL_CHANGELOG, fragments)
+    assert not undeclared_breaking_changes([make_commit('feat!: x (#1)')], MINIMAL_CHANGELOG, fragments)
+
+
+def test_writing_the_notes_moves_the_fragments_in_and_deletes_them(release_repo: Path):
+    directory = write_fragments(release_repo, {
+        'README.md': 'How to write a fragment.\n',
+        '92.fixed.md': 'Bootstrap refuses to run without `--name`.\n',
+        'site.added.md': '- A documentation site, with search.\n',
+    })
+    git(release_repo, 'add', 'changelog.d')
+    git(release_repo, 'commit', '--quiet', '-m', 'docs: changelog fragments')
+
+    dry = run_release(release_repo, '--dry-run', '--skip-issue-audit')
+    assert dry.returncode == EXIT_OK, dry.stdout + dry.stderr
+    assert 'A documentation site, with search.' in dry.stdout, 'the draft shows the fragments'
+    assert (directory / '92.fixed.md').exists(), '--dry-run must delete nothing'
+
+    result = run_release(release_repo, '--skip-issue-audit', '--release-date', '2026-12-15')
+
+    assert result.returncode == EXIT_OK, result.stdout + result.stderr
+    changelog = (release_repo / 'CHANGELOG.md').read_text(encoding='utf-8')
+    section = extract_changelog_section(changelog, 'v1.5.0')
+    assert 'Bootstrap refuses to run without `--name`.' in section
+    assert 'A documentation site, with search.' in section
+    assert sorted(p.name for p in directory.iterdir()) == ['README.md'], 'promoted fragments are deleted'
+    assert 'git add CHANGELOG.md changelog.d' in result.stdout
+
+
+def test_tagging_refuses_while_a_fragment_is_not_in_the_notes(release_repo: Path):
+    """A fragment merged after the notes were written would be left out of the release."""
+    result = run_release(release_repo, '--skip-issue-audit', '--release-date', '2026-12-15')
+    assert result.returncode == EXIT_OK, result.stdout + result.stderr
+    git(release_repo, 'add', 'CHANGELOG.md')
+    git(release_repo, 'commit', '--quiet', '-m', 'docs(release): prepare v1.5.0')
+    write_fragments(release_repo, {'94.fixed.md': 'Merged after the notes.\n'})
+    git(release_repo, 'add', 'changelog.d')
+    git(release_repo, 'commit', '--quiet', '-m', 'docs: a late fragment')
+
+    tagged = run_release(release_repo, '--tag', '--yes', '--skip-issue-audit')
+
+    assert tagged.returncode == EXIT_REFUSED, tagged.stdout + tagged.stderr
+    assert '94.fixed.md' in tagged.stderr
+    assert git(release_repo, 'tag', '-l') == 'v1.4.0', 'nothing was tagged'
+
+
+def test_the_fragment_hook_applies_the_release_rule(tmp_path: Path):
+    """check_changelog_fragments.py must refuse exactly what release.py would stop on."""
+    hook = [sys.executable, str(SCRIPTS_DIR / 'check_changelog_fragments.py'), '--root', str(tmp_path)]
+
+    assert subprocess.run(hook, capture_output=True, text=True, timeout=60).returncode == 0, (
+        'no changelog.d/ at all is fine')
+    write_fragments(tmp_path, {'README.md': 'Explains.\n', '7.fixed.md': 'Fixed it.\n'})
+    ok = subprocess.run(hook, capture_output=True, text=True, timeout=60)
+    assert ok.returncode == 0, ok.stdout + ok.stderr
+    assert '1 changelog fragment(s)' in ok.stdout
+
+    write_fragments(tmp_path, {'7.bugfix.md': 'Wrong category.\n'})
+    bad = subprocess.run(hook, capture_output=True, text=True, timeout=60)
+    assert bad.returncode == 1
+    assert '7.bugfix.md' in bad.stderr

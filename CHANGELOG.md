@@ -6,8 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 > [!IMPORTANT]
-> **Adopter stub.** Record changes under `[Unreleased]` as you merge them, then move that
-> block under a new version heading when you tag a release. See
+> **Adopter stub.** Record each change as a fragment in [`changelog.d/`](changelog.d/README.md),
+> one file per change, so parallel branches never conflict here; `scripts/release.py` gathers
+> them, with anything written under `[Unreleased]`, into a new version heading. See
 > [`.agents/skills/release-management/SKILL.md`](.agents/skills/release-management/SKILL.md)
 > for the versioning, release-note, and issue-closure audit rules AI agents must follow.
 >

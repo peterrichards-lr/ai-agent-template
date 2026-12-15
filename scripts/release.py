@@ -25,8 +25,9 @@ verified, refuses the release.
 Three phases, deliberately separate, because tagging is irreversible:
 
   1. python3 scripts/release.py --dry-run     # audit + propose; touches nothing
-  2. python3 scripts/release.py               # writes the CHANGELOG.md section
-     git add CHANGELOG.md && git commit ...   # human reviews and commits the notes
+  2. python3 scripts/release.py               # writes the CHANGELOG.md section from the
+                                              # changelog.d/ fragments and [Unreleased]
+     git add CHANGELOG.md changelog.d && git commit ...   # human reviews and commits
   3. python3 scripts/release.py --tag         # confirms, then creates the annotated tag
      git push origin vX.Y.Z                   # human pushes; release.yml publishes
 
@@ -135,6 +136,19 @@ UNRELEASED_LINK_REGEX = re.compile(
 CATEGORY_HEADING_REGEX = re.compile(r'^###[ \t]+(?P<category>.+?)[ \t]*$', re.MULTILINE)
 NOTHING_YET_PLACEHOLDER = '_Nothing yet._'
 
+# Changelog fragments: one file per change, so branches developed in parallel never edit the
+# same lines of CHANGELOG.md. Named <id>.<category>.md -- the issue number, or a short slug
+# when there is none, then a Keep a Changelog category in lower case. Gathered into the
+# version section with the hand-written [Unreleased] entries, then deleted.
+CHANGELOG_FRAGMENTS_RELPATH = Path('changelog.d')
+FRAGMENT_NAME_REGEX = re.compile(
+    r'^(?P<id>[a-z0-9][a-z0-9-]*)\.(?P<category>'
+    + '|'.join(category.lower() for category in CHANGELOG_CATEGORY_ORDER)
+    + r')\.md$')
+# Files in changelog.d/ that are not fragments: the directory's own explanation, and the
+# placeholder that keeps an empty directory in git.
+FRAGMENT_DIRECTORY_FILES = frozenset({'README.md', '.gitkeep'})
+
 # The start of a curated bullet. Anything else is a wrapped continuation of the bullet
 # above it, which matters because a multi-line entry is one signal, not several.
 CURATED_BULLET_START_REGEX = re.compile(r'^[ \t]*[-*+][ \t]+')
@@ -201,6 +215,14 @@ class CommitEntry(NamedTuple):
                 seen.add(number)
                 ordered.append(number)
         return tuple(ordered)
+
+
+class Fragment(NamedTuple):
+    """One changelog fragment: its file, its id and category, and its bullet lines."""
+    path: Path
+    fragment_id: str
+    category: str      # Keep a Changelog spelling: 'Added', 'Fixed', ...
+    lines: Tuple[str, ...]
 
 
 class IssueAudit(NamedTuple):
@@ -635,6 +657,80 @@ def curated_category_lines(unreleased_body: str) -> Dict[str, List[str]]:
     return curated
 
 
+def _fragment_sort_key(path: Path) -> Tuple[int, int, str]:
+    """Issue-numbered fragments in number order, then slugged ones by name."""
+    fragment_id = path.name.split('.', 1)[0]
+    if fragment_id.isdigit():
+        return (0, int(fragment_id), path.name)
+    return (1, 0, path.name)
+
+
+def read_fragments(root_dir: Path) -> Tuple[Fragment, ...]:
+    """Every changelog fragment under changelog.d/, in order.
+
+    A file that is not named <id>.<category>.md, or holds nothing, stops the release with
+    the file named: guessing its category would put the entry under the wrong heading, and
+    skipping it would drop it from the notes and then delete it. A fragment's text is used
+    as written when it is already a bullet; otherwise it becomes one.
+    """
+    directory = root_dir / CHANGELOG_FRAGMENTS_RELPATH
+    if not directory.is_dir():
+        return ()
+
+    category_by_name = {category.lower(): category for category in CHANGELOG_CATEGORY_ORDER}
+    fragments: List[Fragment] = []
+    problems: List[str] = []
+    for path in sorted(directory.iterdir(), key=_fragment_sort_key):
+        if path.name in FRAGMENT_DIRECTORY_FILES:
+            continue
+        relpath = path.relative_to(root_dir).as_posix()
+        match = FRAGMENT_NAME_REGEX.match(path.name)
+        if not path.is_file() or not match:
+            problems.append(f"{relpath}: name it <id>.<category>.md, where <id> is the issue "
+                            "number (or a lower-case slug) and <category> is one of "
+                            + ', '.join(category_by_name) + '.')
+            continue
+        text = path.read_text(encoding='utf-8').strip()
+        if not text:
+            problems.append(f"{relpath}: the fragment is empty.")
+            continue
+        lines = text.splitlines()
+        if not CURATED_BULLET_START_REGEX.match(lines[0]):
+            lines = [f"- {lines[0]}"] + [f"  {line}" if line.strip() else line for line in lines[1:]]
+        fragments.append(Fragment(path, match.group('id'),
+                                  category_by_name[match.group('category')], tuple(lines)))
+
+    if problems:
+        raise ReleaseError('Changelog fragments that cannot be used:\n  ' + '\n  '.join(problems))
+    return tuple(fragments)
+
+
+def fragment_category_lines(fragments: Sequence[Fragment]) -> Dict[str, List[str]]:
+    """The fragments' lines as {category: lines}, in fragment order."""
+    lines: Dict[str, List[str]] = {}
+    for fragment in fragments:
+        lines.setdefault(fragment.category, []).extend(fragment.lines)
+    return lines
+
+
+def fragment_numbers(fragments: Sequence[Fragment]) -> List[int]:
+    """The issues fragments cover: an issue-numbered fragment's own number, and every #N."""
+    numbers: List[int] = []
+    for fragment in fragments:
+        if fragment.fragment_id.isdigit():
+            numbers.append(int(fragment.fragment_id))
+        numbers.extend(_referenced_numbers('\n'.join(fragment.lines)))
+    return numbers
+
+
+def _merge_category_lines(*sources: Dict[str, List[str]]) -> Dict[str, List[str]]:
+    merged: Dict[str, List[str]] = {}
+    for source in sources:
+        for category, lines in source.items():
+            merged.setdefault(category, []).extend(lines)
+    return merged
+
+
 def expand_curated_coverage(numbers: Sequence[int],
                             lookup: Callable[[int], Optional[Sequence[int]]]
                             ) -> Tuple[int, ...]:
@@ -692,7 +788,8 @@ def _curated_bullets(lines: Sequence[str]) -> List[List[str]]:
     return bullets
 
 
-def curated_breaking_signals(content: str) -> Tuple[Tuple[str, str], ...]:
+def curated_breaking_signals(content: str,
+                             fragments: Sequence[Fragment] = ()) -> Tuple[Tuple[str, str], ...]:
     """Curated [Unreleased] bullets that read as a breaking change.
 
     Two signals, both of which a human writes without any commit ever saying `!:`: an
@@ -704,10 +801,11 @@ def curated_breaking_signals(content: str) -> Tuple[Tuple[str, str], ...]:
     try:
         _, unreleased_body, _ = _split_unreleased(content)
     except ReleaseError:
-        return ()
+        unreleased_body = ''
 
     signals: List[Tuple[str, str]] = []
-    for category, lines in curated_category_lines(unreleased_body).items():
+    for category, lines in _merge_category_lines(curated_category_lines(unreleased_body),
+                                                 fragment_category_lines(fragments)).items():
         for bullet in _curated_bullets(lines):
             summary = _summarise_bullet(bullet)
             if category in BREAKING_SIGNAL_CATEGORIES or BREAKING_MARKER_REGEX.match(summary):
@@ -716,8 +814,8 @@ def curated_breaking_signals(content: str) -> Tuple[Tuple[str, str], ...]:
     return tuple(signals)
 
 
-def undeclared_breaking_changes(commits: Sequence[CommitEntry],
-                                content: str) -> Tuple[Tuple[str, str], ...]:
+def undeclared_breaking_changes(commits: Sequence[CommitEntry], content: str,
+                                fragments: Sequence[Fragment] = ()) -> Tuple[Tuple[str, str], ...]:
     """Curated breaking-change signals that no commit in the range declared.
 
     The classifier reads `!:` and `BREAKING CHANGE:` footers and nothing else, so a
@@ -727,13 +825,14 @@ def undeclared_breaking_changes(commits: Sequence[CommitEntry],
     """
     if any(commit.breaking for commit in commits):
         return ()
-    return curated_breaking_signals(content)
+    return curated_breaking_signals(content, fragments)
 
 
 def apply_changelog_release(content: str, version: str, release_date: str,
                             commits: Sequence[CommitEntry],
                             expand_coverage: Optional[
-                                Callable[[Sequence[int]], Sequence[int]]] = None) -> str:
+                                Callable[[Sequence[int]], Sequence[int]]] = None,
+                            fragments: Sequence[Fragment] = ()) -> str:
     """Promote [Unreleased] into a dated version section and add the generated notes.
 
     Curated entries move down verbatim -- deleting a human's explanation of why a
@@ -749,9 +848,12 @@ def apply_changelog_release(content: str, version: str, release_date: str,
     """
     before, unreleased_body, after = _split_unreleased(content)
 
-    curated = curated_category_lines(unreleased_body)
+    # Fragments are curated entries kept in their own files: they move down verbatim after
+    # the hand-written [Unreleased] ones, and cover their issues the same way.
+    curated = _merge_category_lines(curated_category_lines(unreleased_body),
+                                    fragment_category_lines(fragments))
     covered = _referenced_numbers('\n'.join(
-        line for lines in curated.values() for line in lines))
+        line for lines in curated.values() for line in lines)) + fragment_numbers(fragments)
     if expand_coverage:
         covered = list(expand_coverage(covered))
 
@@ -961,6 +1063,11 @@ def run_release(root_dir: Path, bump: Optional[str] = None, dry_run: bool = Fals
         print(f"❌ {CHANGELOG_RELPATH.as_posix()} not found in {root_dir}.", file=sys.stderr)
         return EXIT_ERROR
     changelog_text = changelog_path.read_text(encoding='utf-8')
+    try:
+        fragments = read_fragments(root_dir)
+    except ReleaseError as error:
+        print(f"❌ {error}", file=sys.stderr)
+        return EXIT_ERROR
 
     previous_tag = current_version_tag(root_dir, timeout=timeout)
     if previous_tag is None:
@@ -995,7 +1102,7 @@ def run_release(root_dir: Path, bump: Optional[str] = None, dry_run: bool = Fals
           + ('' if previous_tag else '  (synthetic: no tags in this repository)'))
     print(f"Proposed : {next_version}  ({level} -- {reason})")
     report_undeclared_breaking_changes(
-        undeclared_breaking_changes(commits, changelog_text), level)
+        undeclared_breaking_changes(commits, changelog_text, fragments), level)
     report_commits(commits, revision_range)
 
     issue_numbers = collect_referenced_issues(commits)
@@ -1032,7 +1139,7 @@ def run_release(root_dir: Path, bump: Optional[str] = None, dry_run: bool = Fals
         try:
             updated_changelog = apply_changelog_release(
                 changelog_text, next_version, effective_date, commits,
-                expand_coverage=expand_coverage)
+                expand_coverage=expand_coverage, fragments=fragments)
             preview = extract_changelog_section(updated_changelog, next_version)
         except ReleaseError as error:
             print(f"❌ {error}", file=sys.stderr)
@@ -1059,14 +1166,32 @@ def run_release(root_dir: Path, bump: Optional[str] = None, dry_run: bool = Fals
         # Flush first: _tag_phase's refusals go to stderr, and an unflushed stdout
         # would print the report *after* the reason it was rejected.
         sys.stdout.flush()
+        if fragments:
+            # A fragment still here was added after the notes were written, so it is in
+            # no version section: tagging now would leave it out of this release's notes.
+            print(f"✗ {CHANGELOG_FRAGMENTS_RELPATH.as_posix()}/ still holds "
+                  f"{len(fragments)} fragment(s) that are not in the {next_version} notes: "
+                  + ', '.join(f.path.name for f in fragments)
+                  + ". Run python3 scripts/release.py again to add them, and commit the "
+                  "result.", file=sys.stderr)
+            return EXIT_REFUSED
         return _tag_phase(root_dir, changelog_text, next_version, assume_yes, timeout)
 
     changelog_path.write_text(updated_changelog, encoding='utf-8')
+    # Promoted: the entries now live in the version section, and a fragment left behind
+    # would be promoted again into the next release.
+    for fragment in fragments:
+        fragment.path.unlink()
+    staged = CHANGELOG_RELPATH.as_posix()
+    if fragments:
+        staged += f" {CHANGELOG_FRAGMENTS_RELPATH.as_posix()}"
+        print(f"✓ Moved {len(fragments)} changelog fragment(s) into the notes and deleted "
+              f"them from {CHANGELOG_FRAGMENTS_RELPATH.as_posix()}/.")
     print(f"✓ Wrote the {next_version} section into {CHANGELOG_RELPATH.as_posix()}.\n\n"
           "Next:\n"
           f"  1. Review and edit {CHANGELOG_RELPATH.as_posix()} -- say what changed and why\n"
           "     it matters, not just what the commit subjects said.\n"
-          f"  2. git add {CHANGELOG_RELPATH.as_posix()} && "
+          f"  2. git add {staged} && "
           f"git commit -m \"docs(release): prepare {next_version}\"\n"
           "  3. python3 scripts/release.py --tag\n")
     return EXIT_OK
