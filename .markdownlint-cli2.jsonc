@@ -11,6 +11,8 @@
     ".smoke_venv",
     "node_modules",
     ".github",
-    ".gemini"
+    ".gemini",
+    // Changelog fragments are bullets for the release notes, not documents (README.md stays linted).
+    "changelog.d/*.*.md"
   ]
 }

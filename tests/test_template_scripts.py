@@ -58,6 +58,23 @@ def test_append_timestamps_injection(tmp_path):
     assert "*Last Updated:" in content
     assert "*Last Reviewed:" in content
 
+def test_timestamps_and_review_skip_changelog_fragments(tmp_path):
+    """A fragment is a bullet for the release notes: a footer in it would land in CHANGELOG.md."""
+    fragments = tmp_path / 'changelog.d'
+    fragments.mkdir()
+    fragment = fragments / '12.fixed.md'
+    fragment.write_text("- Fixed the thing (#12).\n", encoding='utf-8')
+    readme = fragments / 'README.md'
+    readme.write_text("# Changelog fragments\n\nHow to write one.\n", encoding='utf-8')
+
+    append_timestamps(tmp_path)
+
+    assert fragment.read_text(encoding='utf-8') == "- Fixed the thing (#12).\n"
+    assert "*Last Updated:" in readme.read_text(encoding='utf-8'), 'the README is a document'
+    assert check_docs(max_review_days=180, max_update_days=180, max_gap_days=180, root_dir=tmp_path) is True, (
+        'a fragment without a footer is not a policy violation')
+
+
 def test_append_timestamps_underscore_idempotency(tmp_path):
     md_file = tmp_path / 'test_underscore.md'
     md_file.write_text(

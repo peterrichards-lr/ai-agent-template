@@ -46,6 +46,15 @@ repos:
         files: (\.md|\.cursorrules|\.windsurfrules)$
         pass_filenames: false
 
+      # changelog.d/ fragments must be named <id>.<category>.md and not be empty, or
+      # scripts/release.py stops on them at release time. Checked when they are committed.
+      - id: changelog-fragments
+        name: Check Changelog Fragments
+        entry: python3 scripts/check_changelog_fragments.py
+        language: system
+        files: ^changelog\.d/
+        pass_filenames: false
+
       - id: check-docs-review
         name: Check Documentation Review Staleness
         entry: python3 scripts/check_docs_review.py --max-review-days 180 --max-update-days 180

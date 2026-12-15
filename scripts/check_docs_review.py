@@ -32,11 +32,16 @@ def strip_code_fences(content: str) -> str:
     """Strip fenced code blocks (```...```) to prevent illustrative examples from being parsed as footers."""
     return re.sub(r'```[\s\S]*?```', '', content)
 
+def is_changelog_fragment(path: Path) -> bool:
+    """A changelog fragment (changelog.d/<id>.<category>.md) is a bullet for the release notes,
+    not a document: a review footer in it would be copied into CHANGELOG.md."""
+    return 'changelog.d' in path.parts and path.name not in ('README.md', '.gitkeep')
+
 def should_ignore(path: Path) -> bool:
     for part in path.parts:
         if part in IGNORE_DIRS:
             return True
-    return False
+    return is_changelog_fragment(path)
 
 def parse_date(date_str: str) -> datetime:
     try:

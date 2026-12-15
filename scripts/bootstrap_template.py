@@ -138,6 +138,10 @@ PYTHON_REQUIREMENTS_RELPATH = Path('requirements-python.txt')
 # this file to draft notes and --extract-notes publishes a section verbatim, so an
 # inherited version section collides with the adopter's first release. See #105.
 CHANGELOG_RELPATH = Path('CHANGELOG.md')
+# Pending changelog fragments are the template's unreleased history too, so --clean-template
+# drops them with the changelog; the directory's README.md stays to explain the convention.
+CHANGELOG_FRAGMENTS_RELPATH = Path('changelog.d')
+CHANGELOG_FRAGMENTS_KEEP = frozenset({'README.md', '.gitkeep'})
 
 # The pre-commit hook that runs the placeholder verification. The template checks
 # itself in template mode; the adopter's repository is checked strictly.
@@ -968,8 +972,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 > [!IMPORTANT]
-> Record changes under `[Unreleased]` as you merge them, then move that block under a
-> new version heading when you tag a release. See
+> Record each change as a fragment in [`changelog.d/`](changelog.d/README.md), one file per
+> change, so parallel branches never conflict here; `scripts/release.py` gathers them into a
+> new version heading when you release. Entries written under `[Unreleased]` work too. See
 > [`.agents/skills/release-management/SKILL.md`](.agents/skills/release-management/SKILL.md)
 > for the versioning, release-note, and issue-closure audit rules AI agents must follow.
 >
@@ -1007,6 +1012,14 @@ def reset_changelog_to_adopter_stub(root_dir: Path, project_name: str,
     changelog_path.write_text(
         render_adopter_changelog(project_name, repo_owner), encoding='utf-8')
     print(f"  ✓ Reset {CHANGELOG_RELPATH.as_posix()} to an empty stub for '{project_name}'")
+
+    fragments_dir = root_dir / CHANGELOG_FRAGMENTS_RELPATH
+    if fragments_dir.is_dir():
+        for fragment in sorted(fragments_dir.iterdir()):
+            if fragment.name not in CHANGELOG_FRAGMENTS_KEEP and fragment.is_file():
+                fragment.unlink()
+                print(f"  ✓ Removed the template's changelog fragment "
+                      f"({(CHANGELOG_FRAGMENTS_RELPATH / fragment.name).as_posix()})")
     return True
 
 def clean_template_meta_docs(root_dir: Path, project_name: str, language: str,

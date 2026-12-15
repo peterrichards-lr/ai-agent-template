@@ -523,6 +523,15 @@ def test_release_cuts_a_clean_first_release_from_the_cleaned_changelog(cleaned_c
     assert released.count(f"[1.0.0]: {CLEANED_REPO_URL}/releases/tag/v1.0.0") == 1
     assert f"[Unreleased]: {CLEANED_REPO_URL}/compare/v1.0.0...HEAD" in released
 
+def test_clean_template_drops_the_templates_pending_changelog_fragments(cleaned_project):
+    """Pending fragments are this template's unreleased history; the README explains the convention."""
+    fragments_dir = cleaned_project / 'changelog.d'
+
+    assert sorted(path.name for path in fragments_dir.iterdir()) == ['README.md']
+
+def test_clean_template_changelog_points_adopters_at_fragments(cleaned_changelog):
+    assert 'changelog.d/' in cleaned_changelog
+
 # --- #107: the delivered security policy must be the adopter's, and must be actionable ---
 #
 # SECURITY.md is a GitHub community health file, surfaced in the repository sidebar and the
