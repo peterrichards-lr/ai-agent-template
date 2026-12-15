@@ -85,6 +85,8 @@ DOCS_SITE_SCAFFOLD_RELPATHS = (
     DOCS_SITE_REQUIREMENTS_RELPATH,
 ) + DOCS_SITE_SHARED_RELPATHS
 DOCS_SITE_OPT_IN_MARKER = 'OPT-IN PUSH TRIGGER'
+# The supported route for adding the site after bootstrap removed its scaffold (#215).
+DOCS_SITE_HOWTO_RELPATH = Path('docs') / 'how-to' / 'publish-the-documentation-site.md'
 
 # Opt-in families on top of the generic site (`--docs-profile`). Each profile directory holds
 # `palette.yml` and `site.yml`, which replace the mkdocs.yml blocks of the same name between
@@ -713,7 +715,11 @@ def enable_docs_site(root_dir: Path, project_name: str, repo_owner: str = None,
     missing = [rel.as_posix() for rel in (DOCS_SITE_WORKFLOW_RELPATH, DOCS_SITE_CONFIG_RELPATH)
                if not (root_dir / rel).exists()]
     if missing:
-        print(f"  ⚠️ Skipping --docs-site: {', '.join(missing)} not found.", file=sys.stderr)
+        # Usually a project bootstrapped earlier with --clean-template and no --docs-site,
+        # which deleted the scaffold. Name the supported way back rather than just stopping.
+        print(f"  ⚠️ Skipping --docs-site: {', '.join(missing)} not found. To add the site to a "
+              f"project that was bootstrapped without it, copy the files back from the template "
+              f"as {DOCS_SITE_HOWTO_RELPATH.as_posix()} describes.", file=sys.stderr)
         return False
 
     workflow, uncommented = uncomment_marked_block(
@@ -756,6 +762,25 @@ def enable_docs_site(root_dir: Path, project_name: str, repo_owner: str = None,
     print(f"  ✓ Seeded {DOCS_SITE_CONFIG_RELPATH.as_posix()} for '{project_name}'")
     print("  ℹ️ Set Settings > Pages > Source to 'GitHub Actions' before the first deploy.")
     return True
+
+
+def configure_docs_site(root_dir: Path, project_name: str, docs_profile: str = None,
+                        repo_owner: str = None, dry_run: bool = False) -> list:
+    """Enable the docs site and, when asked, apply a profile on top; return the path mappings.
+
+    A profile is applied to the site's mkdocs.yml, so when the site is skipped (its files are
+    gone) the profile is skipped with it, with a warning, instead of crashing on the missing
+    file (#215).
+    """
+    if not enable_docs_site(root_dir, project_name, repo_owner=repo_owner, dry_run=dry_run):
+        if docs_profile:
+            print(f"  ⚠️ Skipping --docs-profile {docs_profile}: it applies to the documentation "
+                  f"site, which was skipped.", file=sys.stderr)
+        return []
+    if not docs_profile:
+        return []
+    return apply_docs_profile(root_dir, docs_profile, project_name, repo_owner=repo_owner,
+                              dry_run=dry_run)
 
 
 def replace_marked_yaml_block(content: str, name: str, body: str):
@@ -1576,10 +1601,8 @@ def bootstrap(
     configure_semgrep_rulesets(root_dir, language, dry_run=dry_run)
     docs_profile_mappings = []
     if docs_site:
-        enable_docs_site(root_dir, project_name, repo_owner=repo_owner, dry_run=dry_run)
-        if docs_profile:
-            docs_profile_mappings = apply_docs_profile(
-                root_dir, docs_profile, project_name, repo_owner=repo_owner, dry_run=dry_run)
+        docs_profile_mappings = configure_docs_site(
+            root_dir, project_name, docs_profile, repo_owner=repo_owner, dry_run=dry_run)
     # --clean-template and nothing else. This used to read `if clean_template or
     # non_interactive`, so `-y` -- the conventional "do not prompt me" flag, on a script
     # that has never prompted -- silently deleted docs/TEMPLATE_GUIDE.md, tests/ and
