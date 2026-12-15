@@ -25,7 +25,8 @@ All GitHub interactions MUST use the GitHub CLI (`gh`). Custom Python scripts us
 of the PR Checks workflow (`.github/workflows/pr-checks.yml`) executes `scripts/check_closing_refs.py`,
 failing any PR with stray closing keywords or lacking a valid closing reference in `## Linked Issue`
 (unless the PR carries the `no-issue-needed` label -- an intentional escape hatch for genuinely
-trivial changes).
+trivial changes). The same job's "Verify PR adds a changelog entry" step requires a
+`changelog.d/` fragment (see `release-management/SKILL.md`), waived by the `no-changelog` label.
 Prose-only versions of this rule don't reliably get followed -- a sibling
 project documented the exact same requirement and then had it skipped on the
 next 5 PRs regardless, including by the agent that had just written the

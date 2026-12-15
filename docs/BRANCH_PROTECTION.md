@@ -23,7 +23,7 @@ several of this template's conventions into real, unbypassable gates.
   (`Code & Documentation Quality Verification`), its language build job
   (`Build & Test` -- see the note below before importing), and the PR checks job
   (`PR checks`, see `.github/workflows/pr-checks.yml`), whose steps are the Issue Link
-  Check and the Scope Sprawl Gate, to pass before merge. They are steps of one job, not
+  Check, the Scope Sprawl Gate and the changelog entry check, to pass before merge. They are steps of one job, not
   separate jobs, because GitHub bills each job by the whole minute.
 - Requires at least 1 approving review. **Adjust this deliberately** if your
   team's workflow differs -- a solo developer importing this as-is cannot

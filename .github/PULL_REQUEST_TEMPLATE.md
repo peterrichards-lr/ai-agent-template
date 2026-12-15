@@ -21,7 +21,8 @@ Closes #<issue-number>
 - [ ] Pre-commit hooks executed (`pre-commit run --all-files`).
 - [ ] Documentation updated and timestamp footers refreshed (`python3 scripts/append_timestamps.py`).
 - [ ] Documentation review policy checked (`python3 scripts/check_docs_review.py`).
+- [ ] Changelog fragment added in `changelog.d/` (see `changelog.d/README.md`), or the `no-changelog` label applied.
 
 <!-- markdownlint-disable MD049 -->
 ---
-*Last Updated: 2026-07-22* | *Last Reviewed: 2026-07-22*
+*Last Updated: 2026-12-15* | *Last Reviewed: 2026-07-22*

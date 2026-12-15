@@ -82,3 +82,17 @@ jobs:
             --labels "$labels" \
             --changed-count "$changed_count" \
             --max-files 10
+
+      # Every change records its release-notes entry as a changelog.d/ fragment, or edits
+      # CHANGELOG.md (scripts/check_changelog_entry.py). `no-changelog` waives it for a change
+      # with nothing for a reader of the release notes.
+      - name: Verify PR adds a changelog entry
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+
+          labels=$(gh pr view "$PR_NUMBER" --repo "$REPO" --json labels -q '.labels[].name' || true)
+          gh api --paginate "repos/$REPO/pulls/$PR_NUMBER/files" \
+            --jq '.[] | "\(.status)\t\(.filename)"' > /tmp/pr_changes.tsv
+
+          python3 scripts/check_changelog_entry.py --changes-file /tmp/pr_changes.tsv --labels "$labels"

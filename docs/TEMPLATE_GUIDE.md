@@ -194,7 +194,7 @@ python3 scripts/bootstrap_template.py --name "my-awesome-service" --lang go --cl
 ```
 
 Bootstrap also creates, through `gh`, any missing labels the automation names: the two
-gate escape hatches (`no-issue-needed`, `bypass-sprawl`) and the labels `.github/dependabot.yml`
+gate escape hatches (`no-issue-needed`, `bypass-sprawl`, `no-changelog`) and the labels `.github/dependabot.yml`
 applies, which Dependabot silently drops when they do not exist. Existing labels are left
 untouched (#209).
 

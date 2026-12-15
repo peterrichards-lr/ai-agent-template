@@ -20,11 +20,14 @@ updates:
     # An explicit `labels:` REPLACES GitHub's automatic per-ecosystem labels
     # rather than adding to them, so "dependencies"/"github_actions" must be
     # re-listed here. Without "no-issue-needed", every Dependabot PR fails the
-    # required Issue Link Check forever -- Dependabot never writes `Closes #N`.
+    # required Issue Link Check forever -- Dependabot never writes `Closes #N`. And
+    # without "no-changelog" it fails the changelog entry check: release.py writes a
+    # dependency bump's entry from its commit, so it needs no fragment.
     labels:
       - "dependencies"
       - "github_actions"
       - "no-issue-needed"
+      - "no-changelog"
     # One PR a week for every minor and patch bump, instead of one per action. The
     # ruleset requires branches to be up to date before merging, so each separate PR
     # merged left the rest behind, needing an update and a fresh CI run in turn (#212).
@@ -49,6 +52,7 @@ updates:
       - "dependencies"
       - "python"
       - "no-issue-needed"
+      - "no-changelog"
     # See the github-actions entry above for the rationale.
     groups:
       pip-minor-patch:
