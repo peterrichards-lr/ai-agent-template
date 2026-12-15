@@ -47,6 +47,7 @@ from bootstrap_template import (  # noqa: E402
     CI_PROFILE_DIR_RELPATH,
     CI_WORKFLOW_RELPATH,
     PROFILE_ACTIONS_WORKFLOW_RELPATH,
+    PROFILE_PINS_SYNC_WORKFLOW_RELPATH,
     QUALITY_GATE_JOB_NAME,
     SUPPORTED_LANGUAGES,
     clean_ci_profile_library,
@@ -523,6 +524,57 @@ def test_clean_template_removes_the_profile_actions_workflow(project_tree):
     clean_ci_profile_library(project_tree)
     assert not pins_workflow.exists()
     assert (project_tree / CI_WORKFLOW_RELPATH).exists()
+
+
+def test_clean_template_removes_the_profile_pins_sync_workflow(project_tree):
+    """With the library gone, the sync would rewrite profiles that no longer exist (#237)."""
+    sync_workflow = project_tree / PROFILE_PINS_SYNC_WORKFLOW_RELPATH
+    shutil.copy(ROOT_DIR / PROFILE_PINS_SYNC_WORKFLOW_RELPATH, sync_workflow)
+
+    assert PROFILE_PINS_SYNC_WORKFLOW_RELPATH.as_posix() in clean_ci_profile_library(project_tree)
+    assert not sync_workflow.exists()
+
+
+# --- profile-pins-sync.yml: a pull_request_target workflow must never run the PR's code ----
+
+def _pins_sync_job():
+    workflow = yaml.safe_load((ROOT_DIR / PROFILE_PINS_SYNC_WORKFLOW_RELPATH).read_text(encoding='utf-8'))
+    triggers = workflow.get('on', workflow.get(True))
+    return workflow, triggers, workflow['jobs']['sync-profile-pins']
+
+
+def test_pins_sync_runs_only_on_dependabot_pull_requests_from_this_repository():
+    _, triggers, job = _pins_sync_job()
+    assert set(triggers) == {'pull_request_target'}
+    condition = ' '.join(job['if'].split())
+    assert "github.event.pull_request.user.login == 'dependabot[bot]'" in condition, (
+        "the PR author, not github.actor: a later push by someone else must not widen it")
+    assert 'github.event.pull_request.head.repo.full_name == github.repository' in condition, (
+        "never a fork")
+
+
+def test_pins_sync_executes_only_the_base_branch_script_and_keeps_no_credentials():
+    workflow, _, job = _pins_sync_job()
+    assert workflow['permissions'] == {'contents': 'read'}
+    checkouts = [step for step in job['steps'] if 'actions/checkout' in step.get('uses', '')]
+    assert {step['with']['path'] for step in checkouts} == {'trusted', 'pr'}
+    for step in checkouts:
+        assert step['with'].get('persist-credentials') is False, (
+            f"the {step['with']['path']} checkout must not leave a token on disk")
+    runs = '\n'.join(step.get('run', '') for step in job['steps'])
+    assert 'python3 trusted/scripts/sync_ci_profile_pins.py --root pr' in runs
+    assert 'pr/scripts' not in runs and 'make ' not in runs and 'pip install' not in runs, (
+        "nothing from the pull request's checkout may be executed")
+
+
+def test_pins_sync_pushes_with_its_own_token_and_skips_cleanly_without_it():
+    """A GITHUB_TOKEN push starts no workflow runs, so the PR would never get fresh checks."""
+    _, _, job = _pins_sync_job()
+    assert job['env']['PROFILE_PINS_TOKEN'] == '${{ secrets.PROFILE_PINS_TOKEN }}'
+    push = next(step['run'] for step in job['steps'] if 'git -C pr push' in step.get('run', ''))
+    assert 'x-access-token:${PROFILE_PINS_TOKEN}' in push and 'GITHUB_TOKEN' not in push
+    assert '--force' not in push and ' -f ' not in push
+    assert push.index('if [ -z "$PROFILE_PINS_TOKEN" ]') < push.index('git -C pr push')
 
 
 def test_filter_ships_with_no_documentation_exclusions_active():
