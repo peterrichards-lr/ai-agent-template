@@ -17,6 +17,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+_Nothing yet._
+
+## [2.8.0] - 2026-12-15
+
+### Added
+
+- Changelog fragments: each change records its entry in its own file,
+  `changelog.d/<id>.<category>.md`, instead of editing `[Unreleased]` in `CHANGELOG.md`, so
+  branches developed in parallel no longer conflict there. In a repository bootstrapped from
+  this template, that shared spot cost several hand-resolved merges in one week.
+  `scripts/release.py` gathers the fragments into the version section with any hand-written
+  entries (a fragment named after an issue covers it, as a curated `(#N)` does), warns about
+  breaking changes in them, deletes them when it writes the notes, and refuses `--tag` while
+  one is still waiting. A new pre-commit hook, `changelog-fragments`
+  (`scripts/check_changelog_fragments.py`), refuses a misnamed or empty fragment when it is
+  committed. `--clean-template` drops the template's own pending fragments. Hand-written
+  `[Unreleased]` entries keep working (#221).
+
 ### Changed
 
 - Dependabot groups minor and patch updates per ecosystem, so a normal week brings one GitHub
@@ -31,6 +49,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   bump. All workflows and CI profiles now set up Python 3.11, the floor rather than the newest
   release, and `bootstrap_template.py` refuses anything older. Adopters on Python 3.10 must
   upgrade before taking the pre-commit bump (#206).
+- **deps**: bump actions/setup-node from 7.1.0 to 7.2.0 in the actions-minor-patch group (#216)
+- **deps**: bump the actions-minor-patch group with 3 updates (#214)
+- **deps**: bump mkdocs-material from 9.7.7 to 9.8.2 (#205)
+- **deps-dev**: bump pre-commit from 4.6.2 to 4.7.0 (#195)
+- **deps**: bump pytest from 9.1.1 to 9.2.0 (#199)
+- **deps**: bump actions/dependency-review-action from 5.0.0 to 5.0.1 (#202)
+- **deps**: bump github/codeql-action/upload-sarif (#203)
+- **deps-dev**: bump pyyaml from 6.0.3 to 6.0.4 (#204)
 
 ### Fixed
 
@@ -51,6 +77,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   through `gh`, pinned to the project directory; existing ones are left alone; a failure warns
   rather than aborts; `--dry-run` previews it. A test keeps the list in step with the labels
   the gates and `dependabot.yml` name (#209).
+- `bootstrap_template.py --docs-site --docs-profile <profile>` no longer crashes with
+  `FileNotFoundError: mkdocs.yml` on a project bootstrapped earlier with `--clean-template`
+  and no site, which had deleted the scaffold. When `--docs-site` is skipped, the profile is now
+  skipped with it, with a warning, and the warning names the supported route for adding the
+  site back: `docs/how-to/publish-the-documentation-site.md`, which now also lists the profile
+  files to copy (#215).
+- The documentation hooks no longer read files in another checkout inside the repository, such
+  as a Claude Code agent's worktree under `.claude/worktrees/<agent>/` or a nested clone. With
+  agents working in parallel, one agent's unfinished report on its own branch made
+  `check_docs_review.py` refuse everyone else's commits, and `append_timestamps.py` could stamp
+  it. Both scripts, and `doctor.py`, now skip any directory below the root that holds its own
+  `.git`. They match on the `.git` entry rather than a directory name, so a directory that is
+  merely called `worktrees` is still checked (#217).
+- Bootstrap now turns on **Automatically delete head branches** for the new repository.
+  GitHub does not copy repository settings from a template, so in a bootstrapped repository
+  merged branches piled up on the remote until someone deleted them by hand. The flag rides on
+  the `gh repo edit` call that already sets the description and topics, pinned to the project
+  directory, and `--dry-run` shows it (#218).
 
 ## [2.7.0] - 2026-10-19
 
@@ -518,7 +562,8 @@ Example of a released version, kept commented out so the stub starts clean:
 [1.0.0]: https://github.com/<GITHUB_OWNER_PLACEHOLDER>/ai-agent-template/releases/tag/v1.0.0
 -->
 
-[Unreleased]: https://github.com/<GITHUB_OWNER_PLACEHOLDER>/ai-agent-template/compare/v2.7.0...HEAD
+[Unreleased]: https://github.com/<GITHUB_OWNER_PLACEHOLDER>/ai-agent-template/compare/v2.8.0...HEAD
+[2.8.0]: https://github.com/<GITHUB_OWNER_PLACEHOLDER>/ai-agent-template/releases/tag/v2.8.0
 [2.7.0]: https://github.com/<GITHUB_OWNER_PLACEHOLDER>/ai-agent-template/releases/tag/v2.7.0
 [2.6.0]: https://github.com/<GITHUB_OWNER_PLACEHOLDER>/ai-agent-template/releases/tag/v2.6.0
 [2.5.0]: https://github.com/<GITHUB_OWNER_PLACEHOLDER>/ai-agent-template/releases/tag/v2.5.0
