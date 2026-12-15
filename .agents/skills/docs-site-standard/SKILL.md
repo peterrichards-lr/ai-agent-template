@@ -309,7 +309,18 @@ fails (ai-agent-template#142).
   warns that every plugin and theme override breaks with no migration path; the alerts hook and
   `overrides/main.html` are both. Patch and minor 1.x releases still come through. A site with
   its own Dependabot config adds the same `ignore` entry.
+- **Material for MkDocs end of life, 2027-05-05**: critical maintenance stops on that date,
+  while its authors build Zensical, the compatible successor. (An earlier announcement gave
+  2026-11-05; that is when Zensical 0.1.0 was due, not the end of life.) Published sites are
+  static HTML and unaffected, and pinned builds keep working; what stops is security fixes.
+  **Decision for every site built on this standard (ai-agent-template#194): hold, and revisit in Q1 2027.**
+  Moving now would mean adopting a pre-1.0 tool to escape a problem that is months away, and
+  no site can move alone: two of the shared files are Material theme overrides and one is a
+  MkDocs build hook, so the drift check fails for whichever site moves first. **Trigger to act
+  sooner:** a `mkdocs-material` vulnerability with no upstream fix. When it is revisited,
+  judge Zensical against the three Material-specific shared files (`overrides/main.html`,
+  `overrides/partials/copyright.html`, `scripts/mkdocs_github_alerts.py`), not a feature list.
 
 <!-- markdownlint-disable MD049 -->
 ---
-*Last Updated: 2026-10-19* | *Last Reviewed: 2026-10-19*
+*Last Updated: 2026-12-15* | *Last Reviewed: 2026-12-15*
