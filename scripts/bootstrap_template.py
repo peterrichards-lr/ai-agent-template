@@ -1202,6 +1202,10 @@ def configure_repository_seo(repo_desc: str = None, repo_topics: list = None, la
     call is pinned to root_dir. Without that, bootstrapping a project from a different
     working directory silently rewrites the topics of whichever repository the shell
     happens to be sitting in -- an irreversible mutation of the wrong remote.
+
+    The same call turns on "Automatically delete head branches": GitHub does not copy
+    repository settings from a template, so without it merged branches pile up on the
+    remote until someone deletes them by hand (#218).
     """
     gh_bin = shutil.which('gh')
     if not gh_bin:
@@ -1212,7 +1216,7 @@ def configure_repository_seo(repo_desc: str = None, repo_topics: list = None, la
     topics_csv = ",".join([t.strip() for t in topics if t.strip()])
 
     print(f"🏷️ Configuring GitHub Repository SEO (Topics: {topics_csv})...")
-    cmd = [gh_bin, 'repo', 'edit', '--add-topic', topics_csv]
+    cmd = [gh_bin, 'repo', 'edit', '--add-topic', topics_csv, '--delete-branch-on-merge']
     if repo_desc:
         cmd.extend(['--description', repo_desc])
 
@@ -1225,6 +1229,7 @@ def configure_repository_seo(repo_desc: str = None, repo_topics: list = None, la
         print(f"  ✓ Updated GitHub repository topics ({topics_csv})")
         if repo_desc:
             print(f"  ✓ Updated GitHub repository description")
+        print("  ✓ Turned on automatic deletion of merged head branches")
     else:
         print(f"  ⚠️ Warning: Could not update GitHub repo via gh CLI (Code {res.returncode}): {res.stderr.strip()}")
 
