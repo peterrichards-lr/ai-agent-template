@@ -43,6 +43,29 @@ several of this template's conventions into real, unbypassable gates.
   once the project adopts semantic version tags/releases, but safe to import
   in advance regardless.
 
+## Check that your plan enforces them
+
+> [!WARNING]
+> Rulesets do nothing on a **private repository on GitHub Free**. GitHub offers them on public
+> repositories and on paid plans (GitHub Pro for a personal account, Team or Enterprise for an
+> organisation); see GitHub's
+> [About rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets).
+> On a private Free repository the rulesets API answers HTTP 403, *"Upgrade to GitHub Pro or
+> make this repository public to enable this feature"*, and nothing stops a direct push to the
+> default branch or a merge with failing checks.
+
+Check what is actually enforced on the default branch, rather than assuming the import worked:
+
+```bash
+gh api repos/<owner>/<repo>/rules/branches/main --jq '[.[].type]'
+```
+
+An enforced `protect-main-branch.json` lists `pull_request` and `required_status_checks` among
+the rule types; the 403 above means the plan does not enforce rulesets. Without them, what still
+holds is local: the pre-commit hooks, the agent rules in `AGENTS.md` and the skills, and CI as
+information rather than a gate -- a red check no longer blocks the merge button, so read it
+before merging.
+
 ## Importing
 
 These are provisioned via GitHub's Repository Rulesets API, not the legacy
