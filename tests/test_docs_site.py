@@ -332,6 +332,30 @@ def test_docs_site_flag_activates_the_push_trigger(tmp_path):
         "--docs-site must seed the GitHub Pages site_url")
 
 
+def test_docs_profile_is_skipped_with_the_site_when_the_scaffold_is_gone(tmp_path, capsys):
+    """After --clean-template without --docs-site, the profile must warn, not crash (#215)."""
+    from bootstrap_template import configure_docs_site
+
+    for dry_run in (False, True):
+        mappings = configure_docs_site(tmp_path, 'demo', 'liferay', repo_owner='acme',
+                                       dry_run=dry_run)
+        assert mappings == []
+        err = capsys.readouterr().err
+        assert 'Skipping --docs-site' in err
+        assert 'docs/how-to/publish-the-documentation-site.md' in err, (
+            "The warning must name the supported route for adding the site back")
+        assert 'Skipping --docs-profile liferay' in err
+    assert not (tmp_path / 'mkdocs.yml').exists()
+
+
+def test_docs_profile_is_applied_when_the_site_is_enabled(tmp_path):
+    from bootstrap_template import configure_docs_site
+
+    project = _seed_profile_project(tmp_path)
+    mappings = configure_docs_site(project, 'demo', 'liferay', repo_owner='acme')
+    assert mappings, "An enabled site with a profile must return the profile's path mappings"
+
+
 def test_cleanup_removes_the_whole_scaffold_when_the_site_was_not_requested(tmp_path):
     from bootstrap_template import clean_docs_site_scaffold
 
