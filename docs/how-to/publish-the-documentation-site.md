@@ -5,14 +5,23 @@ deploys it until you ask for it.
 
 This guide is kept whether or not the site was enabled at bootstrap, because the
 decision is reversible. If `mkdocs.yml` is not in the repository, the site was
-never turned on: copy `mkdocs.yml`, `.github/workflows/docs.yml`,
-`requirements-docs.txt` and the shared docs files (`overrides/`,
-`scripts/mkdocs_github_alerts.py`, `scripts/check_docs_rendered.py`,
-`docs/about.md`) back from the template and apply the two edits `--docs-site`
-would have made, described below. For a docs profile, also copy
-`.agents/templates/docs-profiles/`. Running bootstrap again with `--docs-site`
-before the files are back only warns and skips the site, and any `--docs-profile`
-with it.
+never turned on, and `--clean-template` deleted its files. Add it afterwards from a
+checkout of the template, which copies the missing files into your project and
+makes the same two edits `--docs-site` would have, described below:
+
+```bash
+python3 <template-checkout>/scripts/add_docs_site.py --target . \
+  --name my-awesome-app --repo-owner my-org [--docs-profile liferay] --dry-run
+```
+
+Drop `--dry-run` to apply it. It never overwrites a file your project already
+has, except that a docs profile replaces `docs/about.md` with its own, as
+`--docs-profile` always does, and it says so. Like bootstrap, it refuses a tree
+with uncommitted changes, so `git restore .` undoes it. It also names any page in
+`mkdocs.yml`'s nav that your project lacks, since `mkdocs build --strict` refuses
+those. Don't run bootstrap again for this: it would also rewrite files your
+project has made its own, and with the site's files gone, `--docs-site` only warns
+and skips the site, and any `--docs-profile` with it.
 
 ## Turn it on during bootstrap
 
